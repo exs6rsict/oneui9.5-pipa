@@ -166,10 +166,13 @@ def write_tar(manifest, staged, tar_path):
                     tar.addfile(ti, f)
 
 
-def build(img, out, work, compress="lz4hc"):
-    """ext4 image -> EROFS image at `out`; returns the ext4 manifest the image must match."""
+def build(img, out, work, compress="lz4hc", drop_input=False):
+    """ext4 image -> EROFS image at `out`; returns the ext4 manifest the image must match.
+    drop_input deletes `img` once its data is staged (the manifest already holds every file hash)."""
     os.makedirs(work, exist_ok=True)
     manifest, staged = scan(img, os.path.join(work, "stage"))
+    if drop_input:
+        os.remove(img)
     tar_path = os.path.join(work, "system.tar")
     write_tar(manifest, staged, tar_path)
     # mkfs.erofs --tar=f copies all data into a sparse buffer at 1 TiB inside `out`: drop the stage first
@@ -371,10 +374,14 @@ def derived_configs(manifest):
 
 
 def main(argv=None):
-    """erofs95.py IMG OUT_EROFS WORK REPORT_DIR [IMAGE_PATH_TO_READ_BACK ...]; exit 1 on any difference."""
-    img, out, work, report, *readback = argv if argv is not None else sys.argv[1:]
+    """erofs95.py [--drop-input] IMG OUT_EROFS WORK REPORT_DIR [IMAGE_PATH_TO_READ_BACK ...]; exit 1 on any difference.
+    --drop-input deletes IMG after staging, hashed first: mkfs.erofs --tar=f peaks at tar + an uncompressed copy."""
+    args = list(argv if argv is not None else sys.argv[1:])
+    drop = args[:1] == ["--drop-input"]
+    img, out, work, report, *readback = args[1:] if drop else args
     os.makedirs(report, exist_ok=True)
-    expected = build(img, out, work)
+    source = {"path": img, "size": os.path.getsize(img), "sha256": sha256(img)}
+    expected = build(img, out, work, drop_input=drop)
     os.remove(os.path.join(work, "system.tar"))  # ~ the ext4 payload; free it before fsck extracts a copy
     v = verify(expected, out, os.path.join(work, "readback"))
     got = v.pop("manifest")
@@ -389,7 +396,7 @@ def main(argv=None):
     for e in expected.values():
         kinds[e["kind"]] = kinds.get(e["kind"], 0) + 1
     result = {
-        "input": {"path": img, "size": os.path.getsize(img), "sha256": sha256(img)},
+        "input": source,
         "output": {"path": out, "size": os.path.getsize(out), "sha256": sha256(out)},
         "entries": kinds,
         "with_selinux_label": sum("security.selinux" in e["xattrs"] for e in expected.values()),

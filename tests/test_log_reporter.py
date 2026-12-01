@@ -90,12 +90,25 @@ class SourceTest(unittest.TestCase):
                     "ls -la /data/adb /data/adb/ksu /data/adb/ksu/temporary-root /data/adb/modules*",
                     "/config/usb_gadget", "/sys/class/power_supply/*/*", "/sys/class/thermal/thermal_zone*/*",
                     "ps -A", "grep init.svc", "service list", "pm list packages -f -U", "cmd overlay list",
-                    "wm size", "wm density", "dumpsys activity crashes", "dumpsys dropbox --print",
+                    "wm size", "wm density", "dumpsys dropbox --print",
+                    "dumpsys dropbox --print system_server_crash", "dumpsys dropbox --print system_app_crash",
+                    "ls -l /data/tombstones", '"dumpsys overlay"', '"cmd overlay dump"',
+                    "dumpsys package com.port95.pipa.privacy.rro", "ls -l /system/product/overlay /data/resource-cache",
+                    "cat /config/usb_gadget/g1/configs/b.1/strings/0x409/configuration",
+                    "ls -l /config/usb_gadget/g1/configs/b.1", "logcat -b all -G", "logcat -L",
+                    "/data/local/tmp/boot", "getprop sys.boot_completed", "display_density_forced",
                     "dumpsys usb", "dumpsys battery", "dumpsys display", "dumpsys window displays",
                     "dumpsys activity top", "uname -a", "getenforce", "ksud", "boot.?control",
                     "getprop ro.build.fingerprint", "getprop traced.relay_producer_port"):
             with self.subTest(cmd):
                 self.assertIn(cmd, self.collector)
+
+    def test_invalid_activity_crashes_command_removed(self):
+        self.assertNotIn("dumpsys activity crashes", self.collector)
+
+    def test_command_output_is_sanitized_text(self):
+        self.assertIn("copyText(in, out);", self.collector)
+        self.assertIn('"\\\\x%02x"', self.collector)
 
     def test_never_reads_ksu_secrets(self):
         self.assertNotIn("state.key", self.collector)
@@ -136,7 +149,8 @@ class BuildScriptTest(unittest.TestCase):
                      "--min-sdk-version=23", "aapt package", "--v1-signing-enabled true",
                      "--v2-signing-enabled true", "--v3-signing-enabled true", "apksigner verify --verbose",
                      "aapt dump badging", "classes.dex AndroidManifest.xml resources.arsc",
-                     "MAX_BYTES=$((1024 * 1024))", "log-reporter-build", "sha256sum"):
+                     "MAX_BYTES=$((1024 * 1024))", "log-reporter-build", "sha256sum", "--selftest",
+                     "decode(\"utf-8\")"):
             with self.subTest(text):
                 self.assertIn(text, self.script)
 

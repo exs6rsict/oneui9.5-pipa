@@ -125,6 +125,16 @@ class ErofsRoundTripTest(Ext4ManifestTest):
         self.assertEqual(r["verdict"], "metadata+content identical")
         self.assertEqual(r["readback"]["/bin/tool"]["ext4"], r["readback"]["/bin/tool"]["erofs"])
 
+    def test_main_drop_input_hashes_then_deletes_the_ext4_image(self):
+        want = erofs95.sha256(self.img)
+        work, report = os.path.join(self.d, "work"), os.path.join(self.d, "report")
+        rc = erofs95.main(["--drop-input", self.img, os.path.join(self.d, "m.erofs"), work, report])
+        self.assertEqual(rc, 0)
+        self.assertFalse(os.path.exists(self.img))
+        with open(os.path.join(report, "result.json")) as f:
+            r = json.load(f)
+        self.assertEqual((r["input"]["sha256"], r["verdict"]), (want, "metadata+content identical"))
+
     def test_verify_reports_data_less_compressed_inode_even_when_fsck_exits_0(self):
         work, out = os.path.join(self.d, "work"), os.path.join(self.d, "bad.erofs")
         expected = erofs95.build(self.img, out, work)

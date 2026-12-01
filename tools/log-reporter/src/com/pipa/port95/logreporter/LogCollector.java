@@ -5,7 +5,11 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.io.OutputStreamWriter;
+import java.io.Reader;
+import java.io.Writer;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
@@ -37,12 +41,20 @@ final class LogCollector {
             "getprop ro.carrier", "getprop sys.usb.config", "getprop persist.sys.usb.config",
             "getprop persist.traced.enable", "getprop traced.relay_producer_port",
             "for k in /data/adb/ksud $(command -v ksud); do [ -x \"$k\" ] && echo \"$k: $(\"$k\" --version 2>&1)\"; done",
-            "pm list packages -U | grep -iE 'boot.?control'"},
-        {"01_logcat_all.txt", "logcat -b all -d -v threadtime"},
+            "pm list packages -U | grep -iE 'boot.?control'",
+            "getprop sys.boot_completed", "getprop | grep -E 'bootreason|ro.boottime|boot_completed'",
+            "getprop persist.vendor.usb.config", "getprop sys.usb.state",
+            // Density check: build prop vs. what WindowManager and the display actually use (213 vs 280).
+            "wm density", "wm size", "settings get secure display_density_forced",
+            "dumpsys display | grep -iE 'density|mBaseDisplayInfo' | head -20"},
+        {"01_logcat_all.txt", "logcat -b all -g", "logcat -b all -d -v threadtime",
+            // Grow the ring buffers (until reboot) so the next collection still holds boot-time lines.
+            "logcat -b all -G 16M", "logcat -b all -g"},
         {"02_logcat_errors.txt", "logcat -b all -d -v threadtime '*:E'"},
         {"03_dmesg.txt", "dmesg -T || dmesg"},
         {"04_pstore_last_kmsg.txt", "ls -la /sys/fs/pstore", dumpFiles("/sys/fs/pstore/*", ""),
-            "cat /proc/last_kmsg"},
+            "cat /proc/last_kmsg", "logcat -L -b all -d -v threadtime",
+            "for f in /data/local/tmp/boot*.log; do [ -f \"$f\" ] && { echo \"## $f\"; cat \"$f\"; }; done"},
         {"05_avc_ksu_bpf_erofs.txt", "dmesg | grep -iE 'avc:|denied|sukisu|ksu|erofs|bpf|traced'",
             "logcat -b all -d -v threadtime | grep -iE 'avc:|denied'"},
         {"06_getprop.txt", "getprop"},
@@ -50,12 +62,16 @@ final class LogCollector {
         {"07_mounts_selinux_ksu.txt", "cat /proc/mounts", "cat /proc/self/attr/current",
             "ls -la /data/adb /data/adb/ksu /data/adb/ksu/temporary-root /data/adb/modules*"},
         {"08_usb_battery_thermals.txt", "ls -laR /config/usb_gadget",
+            "ls -l /config/usb_gadget/g1/configs/b.1", "cat /config/usb_gadget/g1/configs/b.1/strings/0x409/configuration",
             dumpFiles("$(find /config/usb_gadget -type f 2>/dev/null)", " | head -c 4096"),
             dumpFiles("/sys/class/power_supply/*/*", ""),
             dumpFiles("/sys/class/thermal/thermal_zone*/*", "")},
         {"09_ps_services.txt", "ps -A", "getprop | grep init.svc", "service list"},
-        {"10_packages_rro_display.txt", "pm list packages -f -U", "cmd overlay list", "wm size", "wm density"},
-        {"11_dumpsys.txt", "dumpsys activity crashes", "dumpsys dropbox --print", "dumpsys usb",
+        {"10_packages_rro_display.txt", "pm list packages -f -U", "cmd overlay list", "cmd overlay dump", "dumpsys overlay",
+            "dumpsys package com.port95.pipa.privacy.rro", "ls -l /system/product/overlay /data/resource-cache",
+            "wm size", "wm density"},
+        {"11_dumpsys.txt", "dumpsys dropbox --print system_server_crash",
+            "dumpsys dropbox --print system_app_crash", "ls -l /data/tombstones", "dumpsys dropbox --print", "dumpsys usb",
             "dumpsys battery", "dumpsys display", "dumpsys window displays", "dumpsys activity top"},
     };
 
@@ -142,11 +158,36 @@ final class LogCollector {
         p.getOutputStream().close();
         InputStream in = p.getInputStream();
         try {
-            copy(in, out);
+            copyText(in, out);
         } finally {
             in.close();
         }
         return p.waitFor();
+    }
+
+    /**
+     * Copies command output as clean UTF-8 text so every section stays greppable: invalid UTF-8 becomes U+FFFD
+     * and control characters other than tab/newline/CR (NULs from /proc/self/attr/current, binary sysfs values
+     * such as UVC guidFormat) become a visible {@code \xNN}.
+     */
+    static void copyText(InputStream in, OutputStream out) throws IOException {
+        Reader r = new InputStreamReader(in, "UTF-8");  // InputStreamReader replaces malformed input
+        Writer w = new OutputStreamWriter(out, "UTF-8");
+        char[] buf = new char[32 * 1024];
+        StringBuilder sb = new StringBuilder(buf.length + 64);
+        for (int n; (n = r.read(buf)) > 0; ) {
+            sb.setLength(0);
+            for (int i = 0; i < n; i++) {
+                char c = buf[i];
+                if ((c < 0x20 && c != '\t' && c != '\n' && c != '\r') || c == 0x7f) {
+                    sb.append(String.format(Locale.US, "\\x%02x", (int) c));
+                } else {
+                    sb.append(c);
+                }
+            }
+            w.write(sb.toString());
+        }
+        w.flush();
     }
 
     /** Copies {@code in} to {@code out} without closing either. */
@@ -169,6 +210,16 @@ final class LogCollector {
 
     /** Host smoke test used by build_vps.sh: collect into args[0] with the host's own su/sh. */
     public static void main(String[] args) throws Exception {
+        if (args[0].equals("--selftest")) {
+            ByteArrayOutputStream got = new ByteArrayOutputStream();
+            runOrFail(false, "printf 'a\\000b\\001c\\377d\\te\\n'", got);
+            String want = "a\\x00b\\x01c\ufffdd\te\n";
+            if (!want.equals(got.toString("UTF-8"))) {
+                throw new AssertionError("copyText: got [" + got.toString("UTF-8") + "] want [" + want + "]");
+            }
+            System.out.println("selftest OK");
+            return;
+        }
         new LogCollector(new File(args[0]), new Listener() {
             @Override
             public void status(String line) {

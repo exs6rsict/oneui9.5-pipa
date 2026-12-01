@@ -55,10 +55,20 @@ done
 size=$(stat -c %s "$OUT/$APK_NAME")
 [ "$size" -lt "$MAX_BYTES" ] || { echo "APK is $size bytes, limit $MAX_BYTES" >&2; exit 1; }
 
+echo "== copyText self-test (NUL/control bytes -> \\xNN, invalid UTF-8 -> U+FFFD)"
+"$JDK/java" -cp "$OUT/classes" com.pipa.port95.logreporter.LogCollector --selftest
+
 echo "== host smoke test of LogCollector (read-only commands; Android tools are absent here)"
 (cd "$OUT/smoke" && setsid -w "$JDK/java" -cp "$OUT/classes" com.pipa.port95.logreporter.LogCollector "$OUT/smoke")
 unzip -l "$OUT"/smoke/pipa-oneui95-logs-*.zip | tee "$OUT/smoke-unzip-l.txt"
 [ "$(grep -cE ' [0-9]{2}_[a-z0-9_]+\.txt$' "$OUT/smoke-unzip-l.txt")" -eq 12 ] || { echo "smoke zip lacks 12 sections" >&2; exit 1; }
+# Every section must be plain UTF-8 text (no NUL/control bytes) so a plain grep works on it.
+python3 -I -c 'import re, sys, zipfile
+z = zipfile.ZipFile(sys.argv[1])
+for n in z.namelist():
+    t = z.read(n).decode("utf-8")
+    assert not re.search("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", t), n
+print("smoke sections clean UTF-8:", len(z.namelist()))' "$OUT"/smoke/pipa-oneui95-logs-*.zip
 
 (cd "$OUT" && sha256sum "$APK_NAME" > SHA256SUMS && cat SHA256SUMS)
 echo "OK $OUT/$APK_NAME $size bytes"
