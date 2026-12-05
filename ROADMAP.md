@@ -10,7 +10,7 @@ Compare an existing working One UI port on `pipa` (`B0`) against One UI 9.5 dono
 - **Separation of concerns:** Offline audit, extraction, image modification, and device flashing are strictly separate stages.
 - **Evidence over assumptions:** Version labels, chipsets, or cross-device reports do not count as boot proof.
 
-## Current Status (2026-12-04)
+## Current Status (2026-12-06)
 
 - [x] Set `pipa` (Slot A dual-boot safe) as target.
 - [x] Gathered initial baseline & donor candidates.
@@ -38,8 +38,10 @@ Compare an existing working One UI port on `pipa` (`B0`) against One UI 9.5 dono
 
 - [x] Prepare the English Attempt 10 tester bundle for a verified Attempt 9 Slot A baseline.
 - [x] Verify the Attempt 11 kernel and boot image with `CONFIG_AUDIT` enabled.
-- [ ] Finish Attempt 11 system image verification, then validate the build on hardware.
-- [ ] Compare the OneOS and Attempt 10 SystemUI and AOD packages for media wave behavior and user-visible branding.
+- [x] Finish Attempt 11 system image verification, then validate the build on hardware (booted on Slot A; traced SmartSuggestions search gap, PetDetector crash, Screen Recorder / Face HAL `-22`, Writing Assist error `1100`, GCam upgrade data loss, and taskbar rc trigger).
+- [x] Compare the OneOS and Attempt 10 SystemUI and AOD packages for media wave behavior and user-visible branding.
+- [x] Build, offline-verify (`verify_a12 rc=0`), and stage Attempt 12 (`system_a.img` `6,230,114,304` B, `c04008a7...`, not yet flashed): 64-bit/32-bit `libgui.so` H2B V1 decoder fixes, `services.jar` face crash containment (C4) and KMx escrow thread fix (C2), `ro.csc.countryiso_code=ID`, OneOS `SamsungSmartSuggestions` + `Bixby` preload + `GCam` preload, named taskbar service, `.p95a12` fingerprint suffix.
+- [x] Prepare SELinux enforcing S1/S3 offline tooling (`scripts/avc_collect.py`, `scripts/repack_boot_selinux.py`, `scripts/port95_build.py` `SELINUX_MODE=permissive|enforcing` switch and `/dev/ion` `plat_file_contexts` enforcement; runtime enforcing remains unverified and awaits a non-ratelimited permissive capture boot).
 
 ## Initial Candidates
 

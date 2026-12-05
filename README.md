@@ -4,7 +4,7 @@ Audit and porting project for One UI 9.5 compatible with Xiaomi Pad 6 (codename 
 
 ## Current status
 
-Attempt 10 booted on Slot A. Attempt 9 remains the rollback. Attempt 11 has a verified boot image and a packaged system image. System image verification is still open, and Attempt 11 has yet to boot on hardware. See the [engineering checkpoint](reports/CHECKPOINT.md) for test results and open work.
+Attempt 11 booted on Slot A (Attempt 10 and Attempt 9 remain as rollbacks). Attempt 12 is built, offline-verified (`verify_a12 rc=0`), and staged locally (not yet flashed), and SELinux enforcing S1/S3 tooling is ready offline. See the [engineering checkpoint](reports/CHECKPOINT.md) for test results and open work.
 
 > **Initial bring-up (2026-11-28): Gate 6 Boot Attempt 3 SUCCEEDED — booted to the One UI 9.5 UI on `pipa` Slot A (`M1–M3` complete; `M4–M5` post-boot bugfixing active).**
 > `boot_a.img` (`6fb3aba4...`, `4.19.246-N0-kernel+` + SukiSU builtin + patches [0001](patches/0001-port95-erofs-fill_symlink-read-inline-data-from-next-block.patch), [0002](patches/0002-port95-bpf-allow-bpf_get_netns_cookie-in-sock_ops-and-cgroup_sockopt.patch), [0003](patches/0003-port95-erofs-use-C-LZ4-decoder-instead-of-lz4armv8-inplace.patch)) resolved the earlier EROFS `erofs_fill_symlink`, `netbpfload` (`bpf_get_netns_cookie`), and `lz4armv8` `-3901` failures (`0` EROFS errors in `dmesg-boot3.txt`, `bpf.progs_loaded=1`, `sys.boot_completed=1`, `Permissive`, `/data` f2fs `rw`). Wi-Fi (`wlan0`), Wireless ADB (`uid=0(root)` `u:r:su:s0`), quad Awinic audio, `[NVT-ts]` touch, and accelerometer (`sensors@1.0-service`) are active.

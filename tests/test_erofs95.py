@@ -91,9 +91,12 @@ class ErofsRoundTripTest(Ext4ManifestTest):
         expected = erofs95.build(self.img, os.path.join(self.d, "ok.erofs"), work)
         self.assertEqual(erofs95.compare(expected, erofs95.erofs_manifest(os.path.join(self.d, "ok.erofs"),
                                                                            os.path.join(self.d, "rb1"))), [])
-        lossy = os.path.join(self.d, "lossy.erofs")
+        lossy, full = os.path.join(self.d, "lossy.erofs"), os.path.join(self.d, "full.tar")
+        manifest, staged = erofs95.scan(self.img, os.path.join(self.d, "stage2"))
+        with open(full, "wb") as f:
+            erofs95.write_tar(manifest, staged, f)
         stripped = os.path.join(self.d, "noxattr.tar")   # same tree, PAX xattr records dropped
-        with tarfile.open(os.path.join(work, "system.tar")) as src, \
+        with tarfile.open(full) as src, \
                 tarfile.open(stripped, "w", format=tarfile.PAX_FORMAT) as dst:
             for ti in src:
                 ti.pax_headers = {}
@@ -103,16 +106,41 @@ class ErofsRoundTripTest(Ext4ManifestTest):
         self.assertIn("/bin/tool: xattrs differ", diffs)
         self.assertIn("/: xattrs differ", diffs)
 
-    def test_build_frees_staged_data_before_mkfs_runs(self):
-        work, seen, real = os.path.join(self.d, "work"), [], subprocess.run
+    def test_build_streams_the_tar_to_mkfs_stdin_and_leaves_no_tar_or_stage(self):
+        work, out, seen, real = os.path.join(self.d, "work"), os.path.join(self.d, "m.erofs"), [], subprocess.Popen
 
-        def spy(cmd, **kw):  # disk peak: mkfs.erofs keeps an uncompressed copy, so stage must already be gone
-            seen.append((cmd[0], os.path.exists(os.path.join(work, "stage"))))
+        def spy(cmd, **kw):  # disk peak: no tar file on disk, only mkfs.erofs's own uncompressed copy
+            seen.append(cmd)
             return real(cmd, **kw)
-        with unittest.mock.patch.object(erofs95.subprocess, "run", spy):
-            erofs95.build(self.img, os.path.join(self.d, "m.erofs"), work)
-        self.assertIn(("mkfs.erofs", False), seen)
-        self.assertTrue(os.path.isfile(os.path.join(work, "system.tar")))
+        with unittest.mock.patch.object(erofs95.subprocess, "Popen", spy):
+            erofs95.build(self.img, out, work)
+        mkfs = [c for c in seen if c[0] == "mkfs.erofs"]
+        self.assertEqual([c[-1] for c in mkfs], [out])  # no SOURCE argument: mkfs.erofs reads the tar from stdin
+        self.assertEqual(os.listdir(work), [])
+
+    def test_mkfs_failure_mid_stream_raises_its_error_instead_of_a_broken_pipe(self):
+        with self.assertRaisesRegex(RuntimeError, "mkfs.erofs exit [1-9]"):
+            erofs95.build(self.img, os.path.join(self.d, "missing-dir", "m.erofs"), os.path.join(self.d, "work"))
+
+    def test_write_tar_unlinks_each_staged_file_once_written_and_keeps_hardlinks_and_xattrs(self):
+        manifest, staged = erofs95.scan(self.img, os.path.join(self.d, "stage"))
+        data = sorted(set(staged.values()))
+        gone_before = {}
+        real_remove = os.remove
+
+        def spy(path):
+            gone_before[path] = [os.path.exists(d) for d in data]
+            real_remove(path)
+        tar = os.path.join(self.d, "s.tar")
+        with open(tar, "wb") as f, unittest.mock.patch.object(erofs95.os, "remove", spy):
+            erofs95.write_tar(manifest, staged, f, unlink=True)
+        self.assertEqual(sorted(gone_before), data)  # every data file removed exactly once (hardlink shares one)
+        self.assertFalse(any(os.path.exists(d) for d in data))
+        with tarfile.open(tar) as t:
+            link, tool = t.getmember("bin/tool-link"), t.getmember("bin/tool")
+            self.assertEqual((link.type, link.linkname), (tarfile.LNKTYPE, "bin/tool"))
+            self.assertEqual(t.extractfile(tool).read(), b"#!/bin/sh\necho no\n")
+            self.assertEqual(tool.pax_headers["SCHILY.xattr.security.capability"].encode("utf-8", "surrogateescape"), CAP)
 
     def test_main_frees_staged_data_and_tar_before_verifying(self):
         work, report = os.path.join(self.d, "work"), os.path.join(self.d, "report")
@@ -150,3 +178,51 @@ class ErofsRoundTripTest(Ext4ManifestTest):
         self.assertEqual(r["compressed_without_data"], ["/bin/tool", "/bin/tool-link"])
         if r["verdict"] == "MISMATCH":
             self.assertIn("/bin/tool: sha256 differ", r["differences"])
+
+
+class BuildCleanupTest(unittest.TestCase):
+    def test_mkfs_early_failure_cleans_stage_log_and_partial_output(self):
+        with tempfile.TemporaryDirectory() as d:
+            work = os.path.join(d, "work")
+            out = os.path.join(d, "out.erofs")
+            stage = os.path.join(work, "stage")
+            data_dir = os.path.join(stage, "data")
+            os.makedirs(data_dir)
+            f1 = os.path.join(data_dir, "1")
+            with open(f1, "wb") as f:
+                f.write(b"x" * 1024)
+            manifest = {"/a": {"kind": "file", "mode": 0o644, "uid": 0, "gid": 0, "xattrs": {}, "sha256": "0" * 64}}
+            staged = {"/a": f1}
+
+            class FakeStdin:
+                closed = False
+
+                def write(self, _b):
+                    raise BrokenPipeError()
+
+                def close(self):
+                    self.closed = True
+
+            class FakeProc:
+                def __init__(self, cmd, **kw):
+                    with open(cmd[-1], "wb") as f:
+                        f.write(b"partial")
+                    self.stdin = FakeStdin()
+                    self._err = kw.get("stderr")
+
+                def wait(self):
+                    if self._err:
+                        self._err.write("mkfs failed\n")
+                        self._err.flush()
+                    return 1
+
+                def kill(self):
+                    pass
+
+            with unittest.mock.patch.object(erofs95, "scan", return_value=(manifest, staged)), \
+                 unittest.mock.patch.object(erofs95.subprocess, "Popen", side_effect=FakeProc):
+                with self.assertRaisesRegex(RuntimeError, "mkfs.erofs exit 1: mkfs failed"):
+                    erofs95.build("ignored.img", out, work)
+            self.assertFalse(os.path.exists(stage))
+            self.assertFalse(os.path.exists(os.path.join(work, "mkfs.log")))
+            self.assertFalse(os.path.exists(out))

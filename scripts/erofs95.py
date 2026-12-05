@@ -143,9 +143,10 @@ def ext4_manifest(img, stage):
     return scan(img, stage)[0]
 
 
-def write_tar(manifest, staged, tar_path):
-    """PAX tar carrying numeric owner, mode and raw xattrs; hard links stay links; nothing is dereferenced."""
-    with tarfile.open(tar_path, "w", format=tarfile.PAX_FORMAT, encoding="utf-8") as tar:
+def write_tar(manifest, staged, fileobj, unlink=False):
+    """PAX tar stream carrying numeric owner, mode and raw xattrs; hard links stay links; nothing is dereferenced.
+    unlink removes each staged file once written; a later hard link is LNKTYPE and reads no data."""
+    with tarfile.open(fileobj=fileobj, mode="w|", format=tarfile.PAX_FORMAT, encoding="utf-8") as tar:
         for path, e in manifest.items():
             ti = tarfile.TarInfo("." if path == "/" else path.lstrip("/"))
             ti.mode, ti.uid, ti.gid, ti.mtime, ti.uname, ti.gname = e["mode"], e["uid"], e["gid"], MTIME, "", ""
@@ -164,23 +165,47 @@ def write_tar(manifest, staged, tar_path):
                 ti.size = os.path.getsize(staged[path])
                 with open(staged[path], "rb") as f:
                     tar.addfile(ti, f)
+                if unlink:
+                    os.remove(staged[path])
 
 
 def build(img, out, work, compress="lz4hc", drop_input=False):
     """ext4 image -> EROFS image at `out`; returns the ext4 manifest the image must match.
     drop_input deletes `img` once its data is staged (the manifest already holds every file hash)."""
     os.makedirs(work, exist_ok=True)
-    manifest, staged = scan(img, os.path.join(work, "stage"))
+    stage = os.path.join(work, "stage")
+    manifest, staged = scan(img, stage)
     if drop_input:
         os.remove(img)
-    tar_path = os.path.join(work, "system.tar")
-    write_tar(manifest, staged, tar_path)
-    # mkfs.erofs --tar=f copies all data into a sparse buffer at 1 TiB inside `out`: drop the stage first
-    shutil.rmtree(os.path.join(work, "stage"))
-    r = subprocess.run(["mkfs.erofs", f"-z{compress}", "--tar=f", f"-T{MTIME}", out, tar_path],
-                       capture_output=True, text=True)
-    if r.returncode:
-        raise RuntimeError(f"mkfs.erofs exit {r.returncode}: {r.stderr.strip()[-800:]}")
+    # mkfs.erofs --tar=f copies all data into a sparse buffer at 1 TiB inside `out`; streaming the tar on stdin and
+    # unlinking each staged file once sent keeps the peak near one uncompressed copy instead of three
+    log = os.path.join(work, "mkfs.log")
+    try:
+        with open(log, "w+") as err:
+            p = subprocess.Popen(["mkfs.erofs", f"-z{compress}", "--tar=f", f"-T{MTIME}", out],
+                                 stdin=subprocess.PIPE, stdout=err, stderr=err)
+            try:
+                write_tar(manifest, staged, p.stdin, unlink=True)
+                p.stdin.close()
+            except BrokenPipeError:
+                pass  # mkfs.erofs exited early; its own error is in the log
+            except BaseException:
+                p.kill()
+                raise
+            finally:
+                rc = p.wait()
+            err.seek(0)
+            tail = err.read()[-800:].strip()
+        if rc or not p.stdin.closed:
+            raise RuntimeError(f"mkfs.erofs exit {rc}: {tail}")
+    except BaseException:
+        if os.path.exists(out):
+            os.remove(out)
+        raise
+    finally:
+        shutil.rmtree(stage, ignore_errors=True)
+        if os.path.exists(log):
+            os.remove(log)
     return manifest
 
 
@@ -375,14 +400,13 @@ def derived_configs(manifest):
 
 def main(argv=None):
     """erofs95.py [--drop-input] IMG OUT_EROFS WORK REPORT_DIR [IMAGE_PATH_TO_READ_BACK ...]; exit 1 on any difference.
-    --drop-input deletes IMG after staging, hashed first: mkfs.erofs --tar=f peaks at tar + an uncompressed copy."""
+    --drop-input deletes IMG after staging, hashed first: mkfs.erofs --tar=f keeps an uncompressed copy of the data."""
     args = list(argv if argv is not None else sys.argv[1:])
     drop = args[:1] == ["--drop-input"]
     img, out, work, report, *readback = args[1:] if drop else args
     os.makedirs(report, exist_ok=True)
     source = {"path": img, "size": os.path.getsize(img), "sha256": sha256(img)}
     expected = build(img, out, work, drop_input=drop)
-    os.remove(os.path.join(work, "system.tar"))  # ~ the ext4 payload; free it before fsck extracts a copy
     v = verify(expected, out, os.path.join(work, "readback"))
     got = v.pop("manifest")
     fs_config, contexts = derived_configs(expected)

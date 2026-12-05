@@ -1,5 +1,27 @@
 # One UI 9.5 `pipa` — Engineering Checkpoint
 
+## December 6, 2026 checkpoint
+
+### Attempt 11 (hardware result)
+
+- Attempt 11 (`system_a.img` `e3ecb7fa...`, `boot_a.img` `ce07130e...` with `CONFIG_AUDIT`) booted on Slot A (~32 s) with `.p95a11`, no `.XGSI` display-id suffix, Aperture installed to `/data`, `kauditd=1` (ratelimited, 195 kernel AVC lines), and audio properties active.
+- Hardware logs exposed items fixed or traced for Attempt 12: Settings search spinner (`SamsungSmartSuggestions` absent), Writing Assist `errorCode: 1100` (`ro.csc.countryiso_code` empty), Screen Recorder and Face preview `H2BGraphicBufferProducer::queueBuffer -22` in 64-bit/32-bit `libgui.so` plus Face HAL `system_server` soft-restart, Photo Editor `/vendor/etc/petdetector/` `SIGABRT`, GCam upgrade data loss, and taskbar rc trigger not confirmed in boot logs.
+
+### Attempt 12 (staged, offline-verified, not flashed)
+
+- `system_a.img` (`6,230,114,304` B, SHA-256 `c04008a7b40462e17096ca81a7580f6b1b109e30a02e820ff055f78eaf1297b1`) + `boot_a.img` (`ce07130e...`, unchanged A11 `CONFIG_AUDIT`) passed `verify_a12 rc=0` and EROFS `metadata+content identical` with `452,628,480` B LP margin.
+- Changes over Attempt 11: 64-bit and 32-bit `libgui.so` V1 HIDL `QueueBufferInput` decoder patches, `services.jar` face crash containment (C4) and KMx escrow thread fix (C2), `ro.csc.countryiso_code=ID` (without `ro.csc.sales_code`), OneOS `SamsungSmartSuggestions.apk` in `/system/priv-app`, OneOS `Bixby.apk` and `GCam.apk` in `/system/preload` (installed to `/data`), named `port95-taskbar` service rc/script, and `.p95a12` fingerprint suffix.
+- Watch items and open work: `services.jar` loses the stale `user.pa` PROCA certificate (kernel config has no PROCA, FIVE, or DEFEX, unverified on hardware). PetDetector stays open (Photo Editor `ea/i.c` has no safe non-China switch without altering `AI_VERSION` or `Build.PRODUCT`, and vendor lacks SNAP/model pack); Face HAL abort (C3) and wired USB capture (C6) also stay open for device testing.
+- Rollback: Attempt 11 (`e3ecb7fa...` / `ce07130e...`), then Attempt 10, then Attempt 9.
+
+### SELinux S1/S3 offline & build tooling
+
+- `scripts/port95_build.py` frees leaked external xattr blocks after `debugfs rm` only when an inode's last link is removed, and adds `SELINUX_MODE=permissive|enforcing` (keeping `permissive` byte-identical, swapping `product_sepolicy.cil` to a `typepermissive`-free CIL, and enforcing `/dev/ion u:object_r:ion_device:s0` in `plat_file_contexts`).
+- `scripts/erofs95.py` streams the PAX tar into `mkfs.erofs` on stdin while unlinking staged files once written, and cleans partial outputs on early failure.
+- `scripts/avc_collect.py` deduplicates kernel `type=1400` AVC records (`1,796` unique records, `137` tuples, `0` unparsed from Attempt 11 logs).
+- `scripts/repack_boot_selinux.py` keeps `permissive` boot images byte-identical and appends `enforcing=1` to cmdline only in `enforcing` mode while preserving kernel, ramdisk, and full AVB footer metadata (`rollback_index`, `flags`, `hash_algorithm`, `salt`).
+- Enforcing mode remains unverified on hardware and requires a permissive non-ratelimited capture boot first to close the suppressed `kauditd` and `type=1107` `USER_AVC` gaps.
+
 ## December 4, 2026 checkpoint
 
 ### Attempt 10
@@ -61,9 +83,11 @@ Binary artifacts, Flash bundles, and extracted ROM trees remain excluded from Gi
 - `scripts/lprelayout.py`: Slot A LP re-layout validator preserving GPT, `/dev/sda34`, `/dev/sda35`, Slot B, and LP headers.
 - `scripts/apkcompat.py`: Static DEX, AndroidManifest, signing certificate, ARSC, and priv-app permission compatibility checks.
 - `scripts/backup_slot_a_boot.sh` / `scripts/dump_live_layout.sh` / `scripts/flashplan.py`: Read-only backup helpers and A-only flash plan validator.
+- `scripts/avc_collect.py`: Deduplicated kernel `type=1400` AVC log collector for dmesg and logcat captures.
+- `scripts/repack_boot_selinux.py`: Standalone `boot.img` SELinux cmdline repack helper (`permissive` byte-identical, `enforcing=1` with AVB metadata preservation).
 - `tools/log-reporter/`: Zero-dependency Java Android APK source & VPS build script (`com.pipa.port95.logreporter`).
 
-Test execution with local EROFS tools in `PATH` (`tests/`, 90 tests pass as of 2026-11-29; 19 skip when local EROFS tools are absent from `PATH`):
+Test execution with local EROFS tools in `PATH` (`tests/`, 115 tests pass as of 2026-12-06):
 
 ```sh
 PATH="$PWD/work/port95/tools/root/usr/bin:$PATH" \
