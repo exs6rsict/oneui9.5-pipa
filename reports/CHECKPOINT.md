@@ -118,7 +118,7 @@ PATH="$PWD/work/port95/tools/root/usr/bin:$PATH" \
   python3 -I -W error::ResourceWarning -m unittest discover -s tests -v
 ```
 
-External host dependencies include `android-tools`, `e2fsprogs`, `erofs-utils`, `secilc`, and `checkpolicy`. Local binary tools under `work/` are excluded from Git.
+External host dependencies include `android-tools`, `e2fsprogs`, `erofs-utils`, `secilc`, and `checkpolicy`. Local binary tools under `work/` are excluded from Git. The per-attempt build recipes (`work/port95/optionb/`: configs, `run-attemptNN.sh`, `verify_aNN.py`, the binary patch scripts and their tests) stay local with the images.
 
 ## Dual-Boot Safety Contract
 
@@ -131,7 +131,16 @@ Active Linux resides on `/dev/sda35` and must remain untouched alongside **all o
 - Require explicit Gate 6 approval citing exact target partitions and artifact SHA-256 hashes.
 - Legacy full `super.img` experimental builds remain **NOT APPROVED FOR DUAL BOOT**.
 
-## Open Technical Work Items (M4–M5)
+## Open work after Attempt 14
+
+1. **Flash and test Attempt 14** (needs Gate 6 approval with the hashes above). Check Chrome rendering, `BiometricSetting.apk` acceptance and Face enrollment, the Face preview rotation direction, the 120 Hz jank, and the `/data/adb/port95-ksud-<stage>.log` files for why `/vendor` is not overlaid.
+2. **AI eraser and object selection:** the `hs_segmenter` model under `/vendor/etc/saiv/` has no source in the Attempt 13 image or the OneOS image, and `com.samsung.android.scs` is a stub. This needs a Samsung vendor image.
+3. **SELinux enforcing:** capture a second permissive session that covers audio, Bluetooth, USB, hotspot, Widevine, photo capture, and Chrome, with `USER_AVC` logging on. Attempt 15 carries the clean candidate rules and enforces wave 1 only.
+4. **Untested on hardware:** the six Attempt 13 Settings packages, Dolby sound, and the Face HAL abort (C3) that the `services.jar` patch only contains.
+
+## Earlier open items (M4–M5, December 3 bring-up)
+
+Items 1 and 2 were addressed in Attempts 7 to 10 (tablet properties, `280dpi`, Device care and the other restored packages). Item 3 was not rechecked in the Attempt 13 logs.
 
 1. **Tablet UX & Display Scaling:** Override `ro.build.characteristics=tablet`, `ro.sf.lcd_density=280`, Wi-Fi tablet identity/model (`SM-X910` / remove phone/SIM/IMEI/punchhole/edge entries from `build.prop` and `floating_feature.xml`), and enable tablet Lockscreen rotation & Quick Settings width.
 2. **Restoring Stripped One UI 9.5 Packages:** Supply compatible One UI 9.5 (`SDK 37`) `com.samsung.android.lool` (Device Care) to restore `Device care`, `Battery`, and `Storage`, plus `Clock`, `Camera`, `Gallery`, `Routines`, and `DigitalWellbeing` as needed. (Alternatively rebase `system_a` onto a tablet One UI 9.5 `64_32` XGSI if available.)

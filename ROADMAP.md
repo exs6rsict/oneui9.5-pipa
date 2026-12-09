@@ -10,7 +10,7 @@ Compare an existing working One UI port on `pipa` (`B0`) against One UI 9.5 dono
 - **Separation of concerns:** Offline audit, extraction, image modification, and device flashing are strictly separate stages.
 - **Evidence over assumptions:** Version labels, chipsets, or cross-device reports do not count as boot proof.
 
-## Current Status (2026-12-06)
+## Current Status (2026-12-10)
 
 - [x] Set `pipa` (Slot A dual-boot safe) as target.
 - [x] Gathered initial baseline & donor candidates.
@@ -42,6 +42,10 @@ Compare an existing working One UI port on `pipa` (`B0`) against One UI 9.5 dono
 - [x] Compare the OneOS and Attempt 10 SystemUI and AOD packages for media wave behavior and user-visible branding.
 - [x] Build, offline-verify (`verify_a12 rc=0`), and stage Attempt 12 (`system_a.img` `6,230,114,304` B, `c04008a7...`, not yet flashed): 64-bit/32-bit `libgui.so` H2B V1 decoder fixes, `services.jar` face crash containment (C4) and KMx escrow thread fix (C2), `ro.csc.countryiso_code=ID`, OneOS `SamsungSmartSuggestions` + `Bixby` preload + `GCam` preload, named taskbar service, `.p95a12` fingerprint suffix.
 - [x] Prepare SELinux enforcing S1/S3 offline tooling (`scripts/avc_collect.py`, `scripts/repack_boot_selinux.py`, `scripts/port95_build.py` `SELINUX_MODE=permissive|enforcing` switch and `/dev/ion` `plat_file_contexts` enforcement; runtime enforcing remains unverified and awaits a non-ratelimited permissive capture boot).
+- [x] Test Attempt 13 on Slot A (2026-12-08): booted and marked successful, Face without `queueBuffer -22`, Photo Editor without the `PetDetector` abort, Circle to Search working. Open: Chrome (`clone3()` is missing on kernel 4.19), 120 Hz jank, Face preview rotation, `/vendor` overlay, and the AI eraser model.
+- [x] Build and verify Attempt 14 offline (`system_a.img` `0b9f602b...`, independent review passed on the third round, not flashed). The AI eraser is excluded because no `hs_segmenter` model source exists.
+- [x] Audit the Attempt 13 SELinux log: after attribute expansion `port95_fixes.cil` covers 75.55% of 3,436 denials, 4.5% by `allow` and 71% by `dontaudit`. Attempt 14 stays permissive; Attempt 15 enforces wave 1 after a second capture.
+- [ ] Flash Attempt 14 (needs Gate 6 approval with exact hashes) and test Chrome, Face rotation and enrollment, and the jank.
 
 ## Initial Candidates
 
