@@ -1,5 +1,29 @@
 # One UI 9.5 `pipa` — Engineering Checkpoint
 
+## December 10, 2026 checkpoint
+
+### Attempt 13 (hardware result)
+
+- Attempt 13 (`system_a.img` `211b425f...`, `boot_a.img` `ce07130e...`) booted on Slot A with `.p95a13` and was marked successful, so the slot did not fall back to Linux. `ksud` ran each stage once and the boot completed in about 31 s.
+- Fixed on the tablet: Face recognition no longer hits the `libgui` `queueBuffer -22` error (patched `flatten`) while camera and screen recorder keep working, Photo Editor starts without the `libPetDetector` abort, and Circle to Search works from the preloaded Google app.
+- The privapp permission check logged no violations, and the SELinux capture is complete: 3,436 denials against 746 in Attempt 12, with `printk_ratelimit` set to 0 so kernel audit is not throttled.
+- Still broken after Attempt 13: Chrome renders nothing (`zygote_next` calls `clone3()`, which kernel 4.19 does not have), the UI stutters at 120 Hz, the AI eraser has no `hs_segmenter` model, the Face enroll preview is rotated about 90 degrees, and KernelSU does not overlay `/vendor`.
+
+### Attempt 14 (staged, offline-verified, not flashed)
+
+- `system_a.img` (`6,422,769,664` B, SHA-256 `0b9f602b28ff071a157df5a8212aae3102547e7dced247e99707e0aeb9f20507`) with the unchanged `boot_a.img` (`ce07130e...`). LP resize `6,423,576,576` B, group margin `259,690,496` B. Against Attempt 13 it changes 7 paths, adds 1 and removes 4.
+- Changes: `libzygote_sys.dylib.so` calls `fork()` instead of `clone3()`; `surfaceflinger` returns early from the failing `SET_CORNER_RADIUS` call; `FaceCameraPreview` rotates the preview by the display rotation; a new preload allowlist for Gboard, `iwlan` and `cne`; `port95_fixes.cil` appended to the product sepolicy (still permissive); `port95-ksud.sh` logs `ksud` output to `/data/adb` and logcat.
+- Not included: the AI eraser. No source for the `hs_segmenter` model exists in the Attempt 13 image or in the OneOS image.
+- Codex checked the image independently and sent it back twice. The first round found that a FIFO at the log path could stall `init exec` before `ksud` started. The second found that Toybox `timeout` only sends SIGTERM, so a `ksud` that ignores it held the script past 82 s. Both are fixed: every `timeout` uses `-k 2`, the script re-runs itself under `timeout -k 2 85`, and the worst case for the whole `init exec` is 87 s. The third pass passed offline.
+- Open until the tablet runs it: whether Chrome renders (`fork()` also runs `atfork` handlers, and `libbinder` may register more than libc), whether PackageManager accepts `BiometricSetting.apk` (its v3 digest no longer matches; `PhotoEditor_AIFull.apk` had the same mismatch in Attempt 13 and ran), whether `init` has a boot watchdog shorter than 87 s, whether the jank drops (the patch only removes a failing call, and nothing proves that call was the main cause), and the Face rotation direction (+90 degrees, read from a photo).
+- Rollback: Attempt 13 (`211b425f...`), then Attempt 12 (`c04008a7...`). The Attempt 11 and 10 images no longer exist.
+
+### SELinux audit and plan
+
+- With attribute expansion (656 `property_type` types, 689 domains), `port95_fixes.cil` covers 75.55% of the Attempt 13 denials (2,596 of 3,436). Only 4.5% are covered by `allow`; 71% are covered by `dontaudit`, mostly property-file scans by `hal_camera_default` and `zygote`. Those accesses stay blocked in enforcing mode, they are just not logged.
+- No denial in the Attempt 13 log matches a failing feature, because the build was permissive. The log has no `USER_AVC` records (`ro.logd.auditd=false`), and one session leaves audio, Bluetooth, USB, hotspot, Widevine and photo capture unrecorded.
+- Candidate rules that compile with `secilc -N` and keep the `neverallow` failures at 358 are collected for Attempt 15. The plan: Attempt 14 stays permissive, then Attempt 15 turns on enforcing for wave 1 (534 domains with no denials or full coverage) after a second capture from the tablet.
+
 ## December 6, 2026 checkpoint
 
 ### Attempt 11 (hardware result)
