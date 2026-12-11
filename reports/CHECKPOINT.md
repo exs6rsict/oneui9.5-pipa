@@ -1,5 +1,25 @@
 # One UI 9.5 `pipa` — Engineering Checkpoint
 
+## December 11, 2026 checkpoint
+
+### Attempt 14 and Attempt 15 (hardware results)
+
+- Attempt 14 (`0b9f602b...`) proved `surfaceflinger` (`SET_CORNER_RADIUS` skipped), `BiometricSetting.apk`, preload allowlist, `port95_fixes.cil`, and `port95-ksud.sh`, while `zygote_next` children aborted with `SIGABRT` in `cap_within_bound` (`prctl(PR_CAPBSET_READ, 40)` returns `EINVAL` on kernel 4.19 where `CAP_LAST_CAP=39`).
+- Attempt 15 (`system_a.img` `6,422,769,664` B, SHA-256 `9cb3644f43e3230948c325db37af21e18b730df69a9859b3c44acbfecd58fa68`, LP `6423576576`, margin `259,690,496` B) added a 4-byte `libcap_rust.dylib.so` (`db49a174...`) patch returning `Ok(false)` past `CAP_LAST_CAP=39`, moved `Chrome64.apk` to `/system/preload`, and added Variant A SELinux candidates (still permissive).
+- Boot 15 booted cleanly on Slot A with Chrome and apps launching, while exposing five issues fixed in Attempt 16: kernel/logd audit rate-limiting (`audit_rate_limit=5`, dropping at least 2,488 records), video wallpaper `JavaBBinderExt` crashes (`JNIEnv*` null in codec binder destructor), screen recorder `2.73 Mbps` bitrate collapse, a 7-second sideways boot animation flip after `DisplayDevice.setProjectionLocked`, and disabled Audio Eraser / Dolby Atmos effects.
+
+### Attempt 16 Rebuild 3 (staged, offline-verified, not flashed)
+
+- `system_a.img` (`6,431,371,264` B, SHA-256 `b9bc2f02b7ab6731e8e5a1d4e77c4f2f57183e0a0a0f19fca0a2711aea9ee5f1`, LP `6431965184` B / `6134 MiB`, group margin `251,301,888` B) with unchanged `boot_a.img` (`ce07130e...`). Differs from Attempt 15 on 13 changed paths, 4 additions, and 4 removals across 8,319 manifest entries (`metadata+content identical`, `fsck.erofs rc=0`, `verify_a16 rc=0`, 33 A16 tests green).
+- Changes over Attempt 15: enables Audio Eraser (`STAGE_EFFECT_VOICE_BOOSTER`) and Dolby Atmos PCM (`STAGE_EFFECT_DOLBY` + `STAGE_EFFECT_SOUNDALIVE_PLUS`, level-30 `deep-buffer` on Speaker/wired routes, `MMFW_SUPPORT_DOLBY_AUDIO=TRUE`, game flags `FALSE`); sets screen recorder props (`secmm.perceptual.encoding=0`, `debug.sf.enable_gl_backpressure=0`); bakes Knox/Secure Folder/KmxService into `/system` (`services.jar` `--ums` `5502d908...`, `SecureFolder.apk`, `KnoxCore.apk`, `KmxService.apk` `4eb18ccd...` 6-byte P1 `return-void; nop; nop` + P2 `Throwable`, `oat/` stripped); patches `libandroid_runtime.so` (`b346754a...`, 296 B `JavaBBinderExt` attach/detach helper); sets `ro.bootanim.set_orientation_logical_0=ORIENTATION_90`; and adds `persist.logd.audit.rate=0`, `printk_ratelimit 0`, `attempt16-selinux-candidates.cil` (`4157c8d1...`), 4 `plat_file_contexts` lines, and B0 `30.0.compat.cil` (`9e47dd6f...`).
+- Codex independent offline verification (`PASS FOR OWNER FLASH APPROVAL`) confirmed both Rebuild 2 blockers fixed: linear Dalvik decode of `onBootComplete` walks all 17 code units with every register below 5, `APK Sig Block 42` stays byte-identical, only `KmxService.apk` and `/SHA256SUMS` changed between Rebuild 2 and Rebuild 3, and the operator guide enforces unmounting `/dev/sda34` archive mounts plus disabling old Knox KSU modules before boot.
+- Rollbacks (all `sha256sum --strict -c` verified): Attempt 15 (`9cb3644f...`, `6423576576` B), Attempt 13 (`211b425f...`, `6423576576` B), Attempt 12 (`c04008a7...`, `6230638592` B), sharing `boot_a.img` (`ce07130e...`).
+
+### SELinux audit and Attempt 17 plan
+
+- Restoring B0's three `typeattributeset` `and` intersections in `30.0.compat.cil` cuts strict `neverallow` failures from 358 to 270; `attempt16-selinux-candidates.cil` adds 24 `allow`, 15 `dontaudit`, and zero new `neverallow` failures (`secilc -N rc=0`, `sefcontext_compile -p rc=0`).
+- Attempt 16 stays permissive (`689` domains) with `audit_rate_limit=0` and `printk_ratelimit 0` so Boot 16 yields an unthrottled audit log before Attempt 17 enforces revised Wave 1 (522 enforced / 167 permissive domains).
+
 ## December 10, 2026 checkpoint
 
 ### Attempt 13 (hardware result)
@@ -131,12 +151,11 @@ Active Linux resides on `/dev/sda35` and must remain untouched alongside **all o
 - Require explicit Gate 6 approval citing exact target partitions and artifact SHA-256 hashes.
 - Legacy full `super.img` experimental builds remain **NOT APPROVED FOR DUAL BOOT**.
 
-## Open work after Attempt 14
+## Open work after Attempt 16
 
-1. **Flash and test Attempt 14** (needs Gate 6 approval with the hashes above). Check Chrome rendering, `BiometricSetting.apk` acceptance and Face enrollment, the Face preview rotation direction, the 120 Hz jank, and the `/data/adb/port95-ksud-<stage>.log` files for why `/vendor` is not overlaid.
-2. **AI eraser and object selection:** the `hs_segmenter` model under `/vendor/etc/saiv/` has no source in the Attempt 13 image or the OneOS image, and `com.samsung.android.scs` is a stub. This needs a Samsung vendor image.
-3. **SELinux enforcing:** capture a second permissive session that covers audio, Bluetooth, USB, hotspot, Widevine, photo capture, and Chrome, with `USER_AVC` logging on. Attempt 15 carries the clean candidate rules and enforces wave 1 only.
-4. **Untested on hardware:** the six Attempt 13 Settings packages, Dolby sound, and the Face HAL abort (C3) that the `services.jar` patch only contains.
+1. **Flash and test Attempt 16 Rebuild 3** (needs Gate 6 approval with exact hashes `b9bc2f02...` / `ce07130e...` and clean unmount of `/dev/sda34` archive mounts before reboot). Verify Samsung ART acceptance of KmxService, Secure Folder without KSU modules, low-volume first speaker test for Dolby Atmos PCM + Audio Eraser, screen recorder bitrate and frame pacing, video wallpaper stability, landscape boot animation, and unthrottled SELinux audit capture.
+2. **Attempt 17 SELinux Wave 1 enforcing and Dolby tuning:** filter revised Wave 1 (522 enforced / 167 permissive domains) against Boot 16 unthrottled logs, and evaluate an offline-validated `pipa` `dax-default.xml` overlay if speaker testing needs tuning.
+3. **AI eraser and object selection:** the `hs_segmenter` model under `/vendor/etc/saiv/` still has no source in Attempt 15 or OneOS; needs a Samsung vendor image.
 
 ## Earlier open items (M4–M5, December 3 bring-up)
 

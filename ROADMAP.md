@@ -10,7 +10,7 @@ Compare an existing working One UI port on `pipa` (`B0`) against One UI 9.5 dono
 - **Separation of concerns:** Offline audit, extraction, image modification, and device flashing are strictly separate stages.
 - **Evidence over assumptions:** Version labels, chipsets, or cross-device reports do not count as boot proof.
 
-## Current Status (2026-12-10)
+## Current Status (2026-12-11)
 
 - [x] Set `pipa` (Slot A dual-boot safe) as target.
 - [x] Gathered initial baseline & donor candidates.
@@ -45,7 +45,11 @@ Compare an existing working One UI port on `pipa` (`B0`) against One UI 9.5 dono
 - [x] Test Attempt 13 on Slot A (2026-12-08): booted and marked successful, Face without `queueBuffer -22`, Photo Editor without the `PetDetector` abort, Circle to Search working. Open: Chrome (`clone3()` is missing on kernel 4.19), 120 Hz jank, Face preview rotation, `/vendor` overlay, and the AI eraser model.
 - [x] Build and verify Attempt 14 offline (`system_a.img` `0b9f602b...`, independent review passed on the third round, not flashed). The AI eraser is excluded because no `hs_segmenter` model source exists.
 - [x] Audit the Attempt 13 SELinux log: after attribute expansion `port95_fixes.cil` covers 75.55% of 3,436 denials, 4.5% by `allow` and 71% by `dontaudit`. Attempt 14 stays permissive; Attempt 15 enforces wave 1 after a second capture.
-- [ ] Flash Attempt 14 (needs Gate 6 approval with exact hashes) and test Chrome, Face rotation and enrollment, and the jank.
+- [x] Tested Attempt 14 on hardware (cleared kernel `clone3` path, then hit `zygote_next` `CAP_LAST_CAP=39` `SIGABRT` in `cap_within_bound`).
+- [x] Built, offline-verified (`verify_a15 rc=0`), and booted Attempt 15 on Slot A (`system_a.img` `9cb3644f...`): 4-byte `libcap_rust.dylib.so` fix resolved the `zygote_next` abort, moved `Chrome64.apk` to `/system/preload`, and enabled Chrome/app launches; hardware logs exposed audit rate-limiting (`audit_rate_limit=5`), video wallpaper crashes, screen recorder `2.73 Mbps` bitrate collapse, sideways boot animation flip, and missing Audio Eraser / Dolby effects.
+- [x] Built and independently verified Attempt 16 Rebuild 3 offline (`system_a.img` `b9bc2f02...`, `6,431,371,264` B, Codex `PASS FOR OWNER FLASH APPROVAL`, not yet flashed): Audio Eraser + Dolby Atmos PCM, screen recorder props, Knox/SF/KmxService ROM integration (6-byte P1 + P2), `libandroid_runtime.so` video wallpaper fix, landscape boot animation prop, unthrottled audit capture, and B0 `30.0.compat.cil` (strict neverallows 358 -> 270).
+- [ ] Flash Attempt 16 Rebuild 3 (requires explicit owner approval with exact hashes and clean `/dev/sda34` archive unmount preflight) and verify KmxService ART acceptance, Secure Folder, low-volume speaker Dolby + Audio Eraser, screen recorder bitrate, video wallpaper, boot rotation, and unthrottled audit capture.
+- [ ] Build and verify Attempt 17 selective Wave 1 SELinux enforcing (522 enforced / 167 permissive domains filtered against Boot 16 unthrottled logs) and optional offline-validated `pipa` `dax-default.xml` speaker tuning if needed.
 
 ## Initial Candidates
 
