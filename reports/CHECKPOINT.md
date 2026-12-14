@@ -1,5 +1,24 @@
 # One UI 9.5 `pipa` — Engineering Checkpoint
 
+## December 14, 2026 checkpoint
+
+### Attempt 16 Rebuild 3 (hardware result)
+
+- Attempt 16 Rebuild 3 (`system_a.img` `b9bc2f02b7ab6731e8e5a1d4e77c4f2f57183e0a0a0f19fca0a2711aea9ee5f1`, `boot_a.img` `ce07130e...`) booted on Slot A in 44 s (`0` boot crash loops, `/data/adb/modules` empty). Confirmed on hardware: Knox/Secure Folder/KmxService in ROM (`0` KmxService crashes), video wallpaper (`0` `JavaBBinderExt` crashes), Audio Eraser in QS and Gallery (`AudioVoiceBooster` + `sag_ai_sound_sep_a64`), improved screen recorder cadence (64.7% vs 48% in A15, GPU load 19% vs 44%), and full unthrottled SELinux capture (`audit_lost=0`, 2,465 AVC lines).
+- Regressions and gaps exposed by Boot 16 logs: Samsung `deep-buffer` (`PCM_8_24_BIT`) on Speaker/Wired triggered 41 audio HAL crashes (`invalid src format 0x4 for dst format 0x3`, recovered live via A15 route bind-mount), Bluetooth A2DP lacked `a2dp_audio_policy_configuration.xml` include, Dolby failed to load a profile (missing `/system` DAX XML on B0 vendor), Bixby required `ro.csc.sales_code=XID`, `secmm.perceptual.encoding=0` was read but never branched around PVC in `libstagefright.so`, `BootProgressDialog_d0` flipped to portrait for ~8 s during boot, and Play Integrity BASIC/DEVICE/STRONG failed.
+
+### Attempt 17 (hardware result, first SELinux Enforcing boot)
+
+- Attempt 17 (`system_a.img` `3d2b94ca62621363706218362b5a1a4ecb42abec841002173dd147cd1c0c3d9e`, `6,431,711,232` B, LP `6431965184` B / `6134 MiB`, group margin `251,301,888` B) paired with Enforcing `boot_a.img` (`201,326,592` B, `fc5881be14418cbf73ed33eeb36e42e0957e20d81bf489b0934820429227cf2b`, header v3, AVB verified, `enforcing=1`) passed Codex independent offline verification (`PASS FOR OWNER FLASH APPROVAL`), 21 A17 tests, and 115 repo tests (`0` skips, `0` warnings), then booted cleanly on Slot A (`2026-12-14`, `.p95a17`, `slot-successful:a yes`).
+- Confirmed on hardware (34 min session, `logcat -b crash` empty): `getenforce=Enforcing` (`enforcing=1` overrides DTB `androidboot.selinux=permissive`), only 2 enforced denials (`vendor_location_app -> vendor_system_prop:file read`), ADB USB root (`uid=0`, `u:r:su:s0`), SukiSU Manager working, 3-stage `ksud` `rc=0`, single landscape boot animation (no 8 s portrait flip), stable Speaker + BT A2DP audio (`0` HAL crashes) with Dolby Atmos active, Speaker Audio Eraser active (`AudioVoiceBooster`), Screen Recorder PVC disabled (`~6.0 Mbps` vs `3.83 Mbps`, `88.4%` <=17 ms at 60 Hz, `53.9 fps`), Xiaomi Pad 6 About art rendered cleanly (cold `SecSettings.apk` scan accepted), and Bixby CSC `XID` registration succeeding.
+- Changes included in Attempt 17:
+  - **Audio Speaker + BT A2DP + Dolby Atmos:** `audio_policy_configuration_sec.xml` (`fb21fcea...`) restores A15 speaker/wired routes (no `deep-buffer`) and permanently includes `a2dp_audio_policy_configuration.xml`; `stage_policy.conf` (`0ef8ace2...`) enables `STAGE_EFFECT_DOLBY` + `STAGE_EFFECT_SOUNDALIVE_PLUS` on `primary/output/main/normal` (preserving `VoiceBooster`) and `a2dp/output/main/dynamic/sub1`; Tab S9 (`gts9wifi`, `821805ea`) `dax-default.xml` (`ca7d8b65...`) under `/system/etc/dolby/` + 6-byte `libprofileparamstorage.so` path patch (`dbd0b6a6...`).
+  - **Screen Recorder PVC & Boot Dialog & Bixby:** 32-byte ARM64 branch fix in `libstagefright.so` at `0x0f019c` (`9488aa91...`) honoring `secmm.perceptual.encoding=0`; 1-byte `services.jar` `BootProgressDialog_d0` orientation patch (`7022abb4...`, `LANDSCAPE`); `/system/product/etc/build.prop` (`ba53acab...`) appends `ro.csc.sales_code=XID` and `ro.csc.country_code=Indonesia`; `.p95a17` fingerprint bump (`bbe99503...`, `ro.adb.secure=1` observed at runtime).
+  - **SELinux Enforcing Wave 1:** `product_sepolicy.cil` (`4c5c87e6...`) enforces 498 of 689 domains (191 permissive), labels `/dev/socket/perfsdkserver` in `plat_file_contexts` (`3512c21c...`), keeps `system_app` access on `system_file`, and matches A16's 270 strict `neverallow` diagnostics byte for byte.
+  - **About tablet Xiaomi Pad 6 art:** transparent 512x512 RGBA PNG (`/system/etc/pipa_device_image.png`, `8548c992...`) loaded in-place by `SecSettings.apk` (`6d61d475...`, preserving 4,096 B `APK Sig Block 42`, valid v041 DEX, `oat/` stripped, global `ro.product.model=SM-S948B` untouched for Dolby).
+- Issues exposed for Attempt 18: Tab S9 acoustic tuning sounds suboptimal on `pipa`, BT A2DP Audio Eraser is inactive (`postfx STAGE_EFFECT_NONE` on `a2dp > output > main > dynamic`), Bixby hangs at voice wake-up (`com.samsung.android.bixby.wakeup` absent), early-boot SELinux logs hit `audit_lost=407` (`audit_backlog_limit=64`), About menu title shows `"About phone"` with legacy userdata names, and Play Integrity BASIC/DEVICE/STRONG fail (`ro.secure=0`, `ro.debuggable=1`, `HARDWARE_TYPE_UNAVAILABLE`, unlocked bootloader). Untested yet on A17: wired headset, 60 s @ 120 Hz recording, wireless ADB, Chrome/SF/Face/Camera/Gallery regression.
+- Verified `/dev/sda35` rollbacks (`sha256sum --strict -c` OK; every rollback MUST reflash permissive `boot_a.img` `ce07130e...`): A16 Rebuild 3 (`b9bc2f02...`, `6431965184` B) and A15 (`9cb3644f...`, `6423576576` B). Archived on `/dev/sda34` (unmounted): A13 (`211b425f...`) and A12 (`c04008a7...`).
+
 ## December 11, 2026 checkpoint
 
 ### Attempt 14 and Attempt 15 (hardware results)
@@ -151,7 +170,14 @@ Active Linux resides on `/dev/sda35` and must remain untouched alongside **all o
 - Require explicit Gate 6 approval citing exact target partitions and artifact SHA-256 hashes.
 - Legacy full `super.img` experimental builds remain **NOT APPROVED FOR DUAL BOOT**.
 
-## Open work after Attempt 16
+## Open work after Attempt 17
+
+1. **Xiaomi `pipa` acoustic tuning & BT Audio Eraser:** port Xiaomi `pipa` `dax-default.xml` (`5e84cf38...`) acoustic gains/filters into Samsung's `3.10.1` schema (`libprofileparamstorage.so` validated in ARM64 chroot) and check `AudioVoiceBooster` `44.1 kHz` compatibility for BT A2DP.
+2. **SELinux Wave 2 & logging:** add `vendor_location_app -> vendor_system_prop:file read`, raise `audit_backlog_limit` / trim early-boot `su` noise (`audit_lost=407`), capture `USER_AVC` if feasible, and shrink the remaining 191 permissive domains.
+3. **Bixby wake-up, About tablet, & `MEETS_BASIC_INTEGRITY`:** add `BixbyWakeup` or bypass the wake-up setup step, switch `"About phone"` -> `"About tablet"` + reset legacy userdata names, and evaluate safe `ro.secure=1` / `ro.debuggable=0` / KeyMint options for `MEETS_BASIC_INTEGRITY` without breaking Enforcing SukiSU recovery.
+4. **Pending A17 runtime checks & AI eraser:** wired audio, 60 s @ 120 Hz recording + `vidc_enc_bitrate_savings_enable`, wireless ADB, Chrome/SF/Face/Camera/Gallery regression, and finding a compatible `hs_segmenter` vendor model for AI eraser.
+
+## Open work after Attempt 16 (completed or resolved in Attempt 17)
 
 1. **Flash and test Attempt 16 Rebuild 3** (needs Gate 6 approval with exact hashes `b9bc2f02...` / `ce07130e...` and clean unmount of `/dev/sda34` archive mounts before reboot). Verify Samsung ART acceptance of KmxService, Secure Folder without KSU modules, low-volume first speaker test for Dolby Atmos PCM + Audio Eraser, screen recorder bitrate and frame pacing, video wallpaper stability, landscape boot animation, and unthrottled SELinux audit capture.
 2. **Attempt 17 SELinux Wave 1 enforcing and Dolby tuning:** filter revised Wave 1 (522 enforced / 167 permissive domains) against Boot 16 unthrottled logs, and evaluate an offline-validated `pipa` `dax-default.xml` overlay if speaker testing needs tuning.

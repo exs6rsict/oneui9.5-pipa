@@ -1,6 +1,6 @@
 # Working on oneui9.5-pipa
 
-Instructions for AI agents working in `/home/user/orca/projects/oneui9.5-pipa`. Keep docs short, active voice, evidence-first, and free of em dashes.
+Instructions for AI agents working in this repository. Keep docs short, active voice, evidence-first, and free of em dashes.
 
 ## What this repository is
 
@@ -26,13 +26,13 @@ Read before editing or planning:
 
 ## Coordination
 
-- Team hierarchy and roles (shared workspace `/home/user/orca/projects/oneui9.5-pipa`):
+- Team hierarchy and roles (shared workspace):
   - **User (`Owner / Decision Maker`):** approves flashing, destructive actions, release publication, and scope/product choices.
-  - **Antigravity (`Master Orchestrator`):** coordinates the Orca Run (`run_386d3ebd6334`), manages planning, delegation across agents, and verification/research oversight, and defines worker tasks.
+  - **Antigravity (`Master Orchestrator`):** coordinates planning, delegation across agents, verification/research oversight, and worker tasks.
   - **Claude Code (`Technical Lead` & `Build Lead`):** owns architecture, code review, patch/build scripts, and VPS image builds/receipts.
   - **Codex (`Lead Engineer` & `Independent Verifier`):** owns implementation, debugging, and independent offline verification before flash approval (respect Codex usage quota on long runs).
 - Include a reference to this file in worker briefs. If a worker's checkout does not contain it, include the relevant instructions in the brief.
-- Before dispatching a new wave or changing agent role splits, inspect recent Orca briefs (`orca orchestration brief`) when resuming coordination and confirm role assignments with the owner so Codex weekly quota is preserved for debugging and independent verification.
+- Before dispatching a new build, wave, or role split, review recent handoff briefs and check provider quotas. Any quota-driven swap lasts for that single task or wave only: restore `Claude Code` (`Technical Lead` & `Build Lead`) and `Codex` (`Lead Engineer` & `Independent Verifier`) automatically once quotas recover, and require explicit owner confirmation before keeping a swap.
 - Keep log and screenshot reviews local, with at most 2 to 3 active local workers (host tablet RAM is tight).
 - Run large image extraction, decompilation, and builds on `pipa-jakarta-vps`, one heavy job at a time serialized via `flock /root/heavy.lock`. Transfer only needed inputs and use `rsync --copy-dest` for image deltas.
 
@@ -82,4 +82,4 @@ Read before editing or planning:
 - For UI work, load the Anti-Slop core and the matching skill. Apply the chosen UI mode. Use `antislop-human` for accessibility and the matching UI skill for layout or visual changes.
 - Select the Matt Pocock skill that fits the task. Use `diagnosing-bugs` for hard failures or regressions, `tdd` for test-first work, and `code-review` when reviewing changes against the spec and project standards. Use the plugin manifest and skill descriptions to find other relevant skills.
 - Claude can use its installed `mattpocock-skills` plugin directly. If Codex does not have the skill in its catalog, look up `mattpocock-skills@claude-plugins-official` in `~/.claude/plugins/installed_plugins.json`, then read the matching `SKILL.md` and required references from the registered `installPath`.
-- Apply skill workflows within the requested scope. On a build-only task, use the existing Orca task and verification criteria as the spec, and keep any hardware writes behind the project's flash approval.
+- Apply skill workflows within the requested scope. On a build-only task, use the existing task brief and verification criteria as the spec, and keep any hardware writes behind the project's flash approval.

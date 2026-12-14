@@ -10,7 +10,7 @@ Compare an existing working One UI port on `pipa` (`B0`) against One UI 9.5 dono
 - **Separation of concerns:** Offline audit, extraction, image modification, and device flashing are strictly separate stages.
 - **Evidence over assumptions:** Version labels, chipsets, or cross-device reports do not count as boot proof.
 
-## Current Status (2026-12-11)
+## Current Status (2026-12-14)
 
 - [x] Set `pipa` (Slot A dual-boot safe) as target.
 - [x] Gathered initial baseline & donor candidates.
@@ -48,8 +48,10 @@ Compare an existing working One UI port on `pipa` (`B0`) against One UI 9.5 dono
 - [x] Tested Attempt 14 on hardware (cleared kernel `clone3` path, then hit `zygote_next` `CAP_LAST_CAP=39` `SIGABRT` in `cap_within_bound`).
 - [x] Built, offline-verified (`verify_a15 rc=0`), and booted Attempt 15 on Slot A (`system_a.img` `9cb3644f...`): 4-byte `libcap_rust.dylib.so` fix resolved the `zygote_next` abort, moved `Chrome64.apk` to `/system/preload`, and enabled Chrome/app launches; hardware logs exposed audit rate-limiting (`audit_rate_limit=5`), video wallpaper crashes, screen recorder `2.73 Mbps` bitrate collapse, sideways boot animation flip, and missing Audio Eraser / Dolby effects.
 - [x] Built and independently verified Attempt 16 Rebuild 3 offline (`system_a.img` `b9bc2f02...`, `6,431,371,264` B, Codex `PASS FOR OWNER FLASH APPROVAL`, not yet flashed): Audio Eraser + Dolby Atmos PCM, screen recorder props, Knox/SF/KmxService ROM integration (6-byte P1 + P2), `libandroid_runtime.so` video wallpaper fix, landscape boot animation prop, unthrottled audit capture, and B0 `30.0.compat.cil` (strict neverallows 358 -> 270).
-- [ ] Flash Attempt 16 Rebuild 3 (requires explicit owner approval with exact hashes and clean `/dev/sda34` archive unmount preflight) and verify KmxService ART acceptance, Secure Folder, low-volume speaker Dolby + Audio Eraser, screen recorder bitrate, video wallpaper, boot rotation, and unthrottled audit capture.
-- [ ] Build and verify Attempt 17 selective Wave 1 SELinux enforcing (522 enforced / 167 permissive domains filtered against Boot 16 unthrottled logs) and optional offline-validated `pipa` `dax-default.xml` speaker tuning if needed.
+- [x] Flashed and verified Attempt 16 Rebuild 3 on Slot A (`b9bc2f02...` + `ce07130e...`, 2026-12-11): confirmed Knox/SF/KmxService in ROM, Audio Eraser QS/Gallery, video wallpaper stability, smoother screen recording, and unthrottled SELinux capture (`audit_lost=0`, 2,465 AVCs); identified `deep-buffer` HAL crash loop, missing BT A2DP include, missing `dax-default.xml`, Bixby XID prop, PVC encoder branch, 8 s boot dialog portrait flip, and Play Integrity failures.
+- [x] Built, packaged, and independently verified Attempt 17 offline (`PASS FOR OWNER FLASH APPROVAL`, 2026-12-14): `system_a.img` (`3d2b94ca...`, `6,431,711,232` B, margin `251,301,888` B) + Enforcing `boot_a.img` (`fc5881be...`, AVB verified, `enforcing=1`).
+- [x] Flashed and tested Attempt 17 on Slot A (2026-12-14, first SELinux Enforcing boot): `getenforce=Enforcing`, `logcat -b crash` empty over 34 min, only 2 enforced denials (`vendor_location_app`), ADB USB root + SukiSU + `ksud` `rc=0`, landscape bootanim (no 8 s portrait flip), Speaker + BT A2DP Dolby Atmos audio with `0` HAL crashes, Speaker Audio Eraser active, Screen Recorder PVC off (`~6.0 Mbps`, `88.4%` <=17 ms, `53.9 fps`), Xiaomi Pad 6 About art rendered cleanly, and Bixby CSC `XID` registration succeeding.
+- [ ] Research and build Attempt 18: port Xiaomi `pipa` acoustic tuning into Samsung `dax-default.xml` schema, investigate/enable BT A2DP Audio Eraser (`44.1 kHz`), fix Bixby voice wake-up step (`com.samsung.android.bixby.wakeup`), advance SELinux Enforcing Wave 2 (`audit_backlog_limit` / `vendor_location_app` / tighter permissive list), polish `"About tablet"` label + userdata names, and investigate `MEETS_BASIC_INTEGRITY` path.
 
 ## Initial Candidates
 

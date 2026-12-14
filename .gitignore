@@ -10,7 +10,8 @@
 /reports/*
 !/reports/CHECKPOINT.md
 
-# Local credentials and Python caches
+# Local credentials, agent runbooks, and Python caches
+/.agents/
 .env
 .env.*
 __pycache__/

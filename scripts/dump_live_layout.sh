@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
-OUT="/home/user/orca/projects/oneui9.5-pipa/reports/port95/dualboot/live-backup"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+OUT="${1:-$ROOT/reports/port95/dualboot/live-backup}"
 mkdir -p "$OUT"
 sfdisk -d /dev/sda > "$OUT/gpt-sda.sfdisk"
 sfdisk -d /dev/sde > "$OUT/gpt-sde.sfdisk"
