@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg_window">#0D1017</color>
+    <color name="bg_card">#171B24</color>
+    <color name="border_card">#6B788E</color>
+    <color name="status_bar_bg">#0D1017</color>
+    <color name="nav_bar_bg">#0D1017</color>
+
+    <color name="text_primary">#F3F4F6</color>
+    <color name="text_secondary">#B0BAC9</color>
+    <color name="text_on_primary">#FFFFFF</color>
+
+    <color name="accent_primary">#0E62D0</color>
+    <color name="accent_primary_pressed">#094BA3</color>
+    <color name="focus_ring">#F3F4F6</color>
+
+    <color name="bg_secondary_btn">#222938</color>
+    <color name="bg_secondary_btn_pressed">#2F394D</color>
+    <color name="border_secondary_btn">#6B788E</color>
+
+    <color name="btn_disabled_bg">#1F2430</color>
+    <color name="btn_disabled_text">#9CA3AF</color>
+
+    <color name="status_ok_bg">#102A1D</color>
+    <color name="status_ok_fg">#7FE0A8</color>
+    <color name="status_ok_border">#3DA870</color>
+
+    <color name="status_warn_bg">#2E2009</color>
+    <color name="status_warn_fg">#FCD34D</color>
+    <color name="status_warn_border">#D97706</color>
+
+    <color name="bg_console">#090C11</color>
+    <color name="border_console">#6B788E</color>
+    <color name="text_console">#E2E8F0</color>
+
+    <color name="progress_track">#2A3140</color>
+    <color name="icon_bg">#0E62D0</color>
+    <color name="icon_fg">#FFFFFF</color>
+    <color name="icon_accent">#93C5FD</color>
+</resources>

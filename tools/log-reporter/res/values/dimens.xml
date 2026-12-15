@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="screen_pad">16dp</dimen>
+    <dimen name="card_pad">18dp</dimen>
+    <dimen name="card_gap">14dp</dimen>
+    <dimen name="card_radius">18dp</dimen>
+    <dimen name="btn_radius">14dp</dimen>
+    <dimen name="console_radius">12dp</dimen>
+    <dimen name="pill_radius">999dp</dimen>
+    <dimen name="primary_btn_min_height">54dp</dimen>
+    <dimen name="secondary_btn_min_height">48dp</dimen>
+    <dimen name="console_min_height">220dp</dimen>
+</resources>

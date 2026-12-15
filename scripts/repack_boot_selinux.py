@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Standalone boot.img cmdline repack helper for SELINUX_MODE=permissive|enforcing.
 
-Keeps permissive byte-identical to the input boot image and appends enforcing=1 only in enforcing
-mode, preserving the unpacked kernel, ramdisk, header fields, and any AVB hash footer."""
+Keeps permissive mode byte-identical and can set the audit queue limit in enforcing mode.
+Preserves the unpacked kernel, ramdisk, header fields, and AVB hash footer metadata."""
 import argparse
 import hashlib
 import json
@@ -16,13 +16,18 @@ import tempfile
 VALID_MODES = ("permissive", "enforcing")
 
 
-def cmdline_for_mode(base_cmdline, selinux_mode):
+def cmdline_for_mode(base_cmdline, selinux_mode, audit_backlog_limit=None):
     if selinux_mode not in VALID_MODES:
         raise ValueError(f"unsupported SELINUX_MODE {selinux_mode!r}; expected one of {VALID_MODES}")
+    if audit_backlog_limit is not None and (selinux_mode != "enforcing" or audit_backlog_limit <= 0):
+        raise ValueError("audit_backlog_limit requires enforcing mode and a positive value")
     if selinux_mode == "permissive":
         return base_cmdline
     tokens = [tok for tok in base_cmdline.split() if not tok.startswith("enforcing=")]
     tokens.append("enforcing=1")
+    if audit_backlog_limit is not None:
+        tokens = [tok for tok in tokens if not tok.startswith("audit_backlog_limit=")]
+        tokens.append(f"audit_backlog_limit={audit_backlog_limit}")
     return " ".join(tokens)
 
 
@@ -73,14 +78,14 @@ def _replace_arg(args, flag, value):
     return out + [flag, value]
 
 
-def repack_boot(boot_img, out_img, selinux_mode="permissive"):
+def repack_boot(boot_img, out_img, selinux_mode="permissive", audit_backlog_limit=None):
     with tempfile.TemporaryDirectory() as tmp:
         unpack_in = os.path.join(tmp, "in")
         args = _unpack_args(boot_img, unpack_in)
         if "--cmdline" not in args:
             raise RuntimeError("unpack_bootimg output missing --cmdline")
         base_cmdline = args[args.index("--cmdline") + 1]
-        new_cmdline = cmdline_for_mode(base_cmdline, selinux_mode)
+        new_cmdline = cmdline_for_mode(base_cmdline, selinux_mode, audit_backlog_limit)
         os.makedirs(os.path.dirname(os.path.abspath(out_img)), exist_ok=True)
         avb = _avb_footer(boot_img)
         if new_cmdline == base_cmdline:
@@ -120,8 +125,9 @@ def main(argv=None):
     ap.add_argument("--output", required=True, help="Output boot.img path")
     ap.add_argument("--mode", default=os.environ.get("SELINUX_MODE", "permissive"),
                     choices=VALID_MODES, help="SELinux mode (default: SELINUX_MODE env or permissive)")
+    ap.add_argument("--audit-backlog-limit", type=int, help="Override the audit queue limit in enforcing mode")
     ns = ap.parse_args(argv)
-    res = repack_boot(ns.input, ns.output, selinux_mode=ns.mode)
+    res = repack_boot(ns.input, ns.output, selinux_mode=ns.mode, audit_backlog_limit=ns.audit_backlog_limit)
     print(json.dumps(res, sort_keys=True))
     return 0
 

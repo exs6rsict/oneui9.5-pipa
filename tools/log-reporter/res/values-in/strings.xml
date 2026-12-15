@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OneUI95 Log Reporter</string>
+    <string name="app_title">OneUI95 Log Reporter</string>
+    <string name="app_subtitle">Xiaomi Pad 6 (pipa) · One UI 9.5</string>
+
+    <string name="mode_privileged_active">Izin Sistem Istimewa: Aktif</string>
+    <string name="mode_standard_shell">Mode Shell Standar (Non-Istimewa)</string>
+
+    <string name="zip_latest_info">ZIP terakhir: %1$s (%2$d KiB)</string>
+    <string name="zip_none">Belum ada arsip log. Kumpulkan log untuk membuatnya.</string>
+
+    <string name="step_ready">Siap mengumpulkan log diagnostik</string>
+    <string name="step_collecting">Mengumpulkan [%1$d/%2$d]: %3$s</string>
+    <string name="step_done">Pengumpulan selesai (%1$d KiB)</string>
+    <string name="step_failed">Pengumpulan gagal: %1$s</string>
+
+    <string name="btn_collect">Kumpulkan Semua Log (.zip)</string>
+    <string name="btn_collecting">Mengumpulkan Log...</string>
+    <string name="btn_share">Bagikan ZIP</string>
+    <string name="btn_save">Simpan Sebagai...</string>
+
+    <string name="root_toggle_title">Sertakan log khusus root (su)</string>
+    <string name="root_toggle_subtitle">Meminta izin SukiSU untuk pstore, dmesg mentah, dan daftar /data/adb. Nonaktif secara default.</string>
+
+    <string name="console_title">Output Diagnostik</string>
+    <string name="console_dir">Folder ZIP: %1$s</string>
+    <string name="console_perm_detail">Izin: READ_LOGS=%1$s, DUMP=%2$s</string>
+    <string name="console_start_privileged">Memulai pengumpulan dalam mode shell istimewa (sh -c, tanpa prompt su): %1$s</string>
+    <string name="console_start_root">Memulai pengumpulan dengan pemeriksaan root (su -c id; setujui di SukiSU bila diminta): %1$s</string>
+    <string name="console_root_skipped">Mode shell: sh -c (pemeriksaan root dilewati secara default)</string>
+    <string name="console_root_granted">Root disetujui (exit=%1$d), memakai su -c</string>
+    <string name="console_root_denied">Root tidak diberikan (su exit=%1$d), beralih ke sh -c</string>
+    <string name="console_section">[%1$d/%2$d] %3$s</string>
+    <string name="console_zip_ready">ZIP siap: %1$s (%2$d KiB)</string>
+    <string name="console_done_hint">Selesai. Tekan "Bagikan ZIP" atau "Simpan Sebagai..." untuk ekspor.</string>
+    <string name="console_download_ok">Disalin ke %1$s</string>
+    <string name="console_download_fail">Gagal menyalin ke %1$s (exit=%2$d)</string>
+    <string name="console_no_zip">Belum ada arsip ZIP. Kumpulkan log terlebih dahulu.</string>
+    <string name="console_saved">Tersimpan di: %1$s</string>
+    <string name="console_error">GAGAL: %1$s</string>
+
+    <string name="share_chooser_title">Bagikan %1$s</string>
+    <string name="perm_granted">diizinkan</string>
+    <string name="perm_denied">ditolak</string>
+</resources>

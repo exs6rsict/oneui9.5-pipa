@@ -1,5 +1,23 @@
 # One UI 9.5 `pipa` — Engineering Checkpoint
 
+## December 15, 2026 checkpoint
+
+### Attempt 18 (staged, offline-verified, not flashed)
+
+- `system_a.img` (`6,510,243,840` B, SHA-256 `61b4da37439dded9b188a0d1598b25b564758c9428ac874480737acf7dc6c88f`, LP resize `6510608384` B / `6209 MiB`, group margin `172,658,688` B) paired with Enforcing `boot_a.img` (`201,326,592` B, SHA-256 `560675d64e9ec9d2ec1a0258e6a6ac332294fee363a17105bd1107adbda7f9de`, header v3, AVB verified, cmdline `enforcing=1 audit_backlog_limit=8192`) passed local `verify_a18 rc=0` and independent offline verification (`PASS FOR OWNER FLASH APPROVAL`, not yet flashed). Against Attempt 17 (`3d2b94ca...`, `8,322` entries), Attempt 18 has `8,327` entries (`7,092` regular files): 5 content-only changes keeping exact A17 metadata parity (`/system/build.prop` `.p95a18`, `dax-default.xml`, `stage_policy.conf`, `product_sepolicy.cil`, `/SHA256SUMS`), 7 added paths (`0:0`, `0755`/`0644`, `u:object_r:system_file:s0`), 2 removed legacy paths (`/system/app/OneUI95LogReporter/`), and `8,315` unchanged entries; `fsck.erofs rc=0`, full `--extract` decode clean, and EROFS readback `metadata+content identical`.
+- Changes included in Attempt 18:
+  - **Audio tuning (`dax-default.xml` `cf7638ed...`, 137,299 B):** ports Xiaomi `pipa` speaker acoustic tuning (`speaker_landscape`, profiles 0..3, `bass-mbdrc-enable`) plus a `bluetooth` endpoint tuning block into Samsung 3.10.1 XML schema (`setTuningFile=0`, `isParsed=1`, `getNumOfProfiles=10` in offline ARM64 `libprofileparamstorage.so` tests).
+  - **Bluetooth A2DP Audio Eraser (`stage_policy.conf` `a40bf977...`):** sets `postfx STAGE_EFFECT_VOICE_BOOSTER` on `a2dp > output > main > dynamic` (validated natively at `44.1 kHz` on SD870 at `6.50 ms` mean per buffer vs `23.95 ms` budget; game and non-Dolby bypasses unchanged from A17).
+  - **SELinux Enforcing Wave 2 (`product_sepolicy.cil` `3d4a88a9...` + `scripts/repack_boot_selinux.py` `--audit-backlog-limit`):** removes `typepermissive` from `hal_atrace_default`, `hal_memtrack_default`, and `hal_cas_default`, bringing enforced domains to `501` of `689` (`188` permissive, compiled `secilc -m -M true -G -N -c 31` SHA-256 `7bb9c9a5...`), preserves exact `270` byte-identical strict `neverallow` diagnostics (`8a8999b2...`, omitting `vendor_location_app` allow that would trigger a new strict `neverallow`), and sets boot `audit_backlog_limit=8192` to prevent early-boot `audit_lost`.
+  - **Bixby Wakeup (`BixbyWakeup.apk` `d7d05fdd...`, 104,670,687 B):** staged from OneOS into `/system/app/BixbyWakeup/` (`com.samsung.android.bixby.wakeup` `412000010`, `android.uid.system`, Samsung platform signer `34df0e7a...` matching `framework-res.apk`, 36 stored 16 KiB-aligned AArch64 JNI libs, no `oat/`, A17 privapp/user-type XMLs preserved).
+  - **About tablet RRO (`port95-pipa-about-tablet-rro.apk` `ef489de2...`, 8,534 B):** static code-free product overlay (`targetSdkVersion` 37, priority 10, preloaded via `allowed-system-preload-port95-a18.xml` `eec1baff...`) overriding `com.android.settings:string/sec_about_settings` to `About tablet` (English locales) and `Tentang tablet` (`in-rID`).
+  - **OneUI95 Log Reporter v2.0 (`tools/log-reporter/`, `OneUI95LogReporter.apk` `e4ec7c6d...`, 42,286 B):** promoted to `/system/priv-app/OneUI95LogReporter/` with `privapp-permissions-port95-logreporter.xml` (`b6c807c4...` for `READ_LOGS`, `DUMP`, and `PACKAGE_USAGE_STATS`, zero privileged gaps), adds non-root `logcat -b kernel` capture in `03_dmesg.txt`, responsive One UI Light/Dark tablet layout, EN/ID system localization, optional root `pstore` toggle OFF by default, and removes old `/system/app/OneUI95LogReporter/`.
+- Host safety and rollbacks (`sha256sum --strict -c SHA256SUMS` OK on 2026-12-15; `findmnt --source /dev/sda34` empty; every rollback pairs its own `system_a` and `boot_a` because A18 uses a distinct `boot_a.img`):
+  - Rollback 1: Attempt 17 Enforcing (`3d2b94ca...` + `fc5881be...`, resize `6431965184`).
+  - Rollback 2: Attempt 16 Rebuild 3 Permissive (`b9bc2f02...` + `ce07130e...`, resize `6431965184`).
+  - Rollback 3: Attempt 15 Permissive (`9cb3644f...` + `ce07130e...`, resize `6423576576`).
+- Open for owner-approved Boot 18 device testing: live listening quality on speaker/BT Dolby tuning, A2DP `44.1 kHz` separation and `88.2 kHz` codec behavior, Qualcomm SoundTrigger wake-word DSP path, runtime verification of the 3 newly enforced HALs and `audit_lost=0`, Settings search reindexing, non-root Log Reporter collection, and Play Integrity BASIC (deferred; A18 preserves `ro.secure=0` and `ro.debuggable=1` for safe ADB recovery).
+
 ## December 14, 2026 checkpoint
 
 ### Attempt 16 Rebuild 3 (hardware result)

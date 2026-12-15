@@ -19,11 +19,14 @@ KS=$KEYS/logreporter.p12
 PASS=$KEYS/storepass
 
 rm -rf "$OUT"
-mkdir -p "$OUT/classes" "$OUT/smoke" "$KEYS"
+mkdir -p "$OUT/classes" "$OUT/gen" "$OUT/smoke" "$KEYS"
+
+echo "== aapt R.java"
+aapt package -f -m -J "$OUT/gen" -M "$HERE/AndroidManifest.xml" -S "$HERE/res" -I "$ANDROID_JAR"
 
 echo "== javac (Java 8 bytecode against android-23)"
 "$JDK/javac" -source 8 -target 8 -encoding UTF-8 -Xlint:-options -bootclasspath "$ANDROID_JAR" \
-    -d "$OUT/classes" $(find "$HERE/src" -name '*.java')
+    -d "$OUT/classes" $(find "$HERE/src" "$OUT/gen" -name '*.java')
 
 echo "== dx"
 "$DEXER" --dex --min-sdk-version=23 --output="$OUT/classes.dex" "$OUT/classes"
@@ -68,6 +71,8 @@ z = zipfile.ZipFile(sys.argv[1])
 for n in z.namelist():
     t = z.read(n).decode("utf-8")
     assert not re.search("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", t), n
+summary = z.read("00_summary.txt").decode("utf-8")
+assert "mode=system_privileged" in summary and "su_probe_exit=skipped" in summary, summary
 print("smoke sections clean UTF-8:", len(z.namelist()))' "$OUT"/smoke/pipa-oneui95-logs-*.zip
 
 (cd "$OUT" && sha256sum "$APK_NAME" > SHA256SUMS && cat SHA256SUMS)

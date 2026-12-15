@@ -18,23 +18,25 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 /**
- * Runs every diagnostic command through {@code su -c} (or {@code sh -c} when root is not granted) and
- * streams each section straight into one zip. Uses only java.* so build_vps.sh can smoke-test it on the
- * host JVM.
+ * Runs diagnostic commands via {@code sh -c} (default privileged mode) or optional {@code su -c}
+ * and streams each section into one zip. Uses only java.* so build_vps.sh can smoke-test it on the host JVM.
  */
 final class LogCollector {
 
-    /** Receives one human-readable progress line per step, on the collector's thread. */
+    /** Typed lifecycle events delivered on the collector's thread for UI localization. */
     interface Listener {
-        void status(String line);
+        void onStart(boolean tryRoot, String dirPath);
+        void onRootResult(boolean tryRoot, boolean granted, int exitCode);
+        void onSection(int index, int total, String entryName);
+        void onZipReady(File zip, long bytes);
+        void onDownloadCopy(boolean ok, String path, int exitCode);
     }
 
     static final String ZIP_PREFIX = "pipa-oneui95-logs-";
     static final String DOWNLOAD_DIR = "/sdcard/Download/";
-    /** Per command, so one hung dumpsys cannot stall the whole collection. */
+    // Bound per command so one hung dumpsys cannot stall collection.
     static final int CMD_TIMEOUT_S = 90;
 
-    /** Zip entry name followed by its commands; each runs on its own so every exit code is recorded. */
     static final String[][] SECTIONS = {
         {"00_summary.txt", "date -u", "date", "id", "uname -a", "getenforce",
             "getprop ro.build.fingerprint", "getprop ro.build.characteristics", "getprop ro.sf.lcd_density",
@@ -48,10 +50,10 @@ final class LogCollector {
             "wm density", "wm size", "settings get secure display_density_forced",
             "dumpsys display | grep -iE 'density|mBaseDisplayInfo' | head -20"},
         {"01_logcat_all.txt", "logcat -b all -g", "logcat -b all -d -v threadtime",
-            // Grow the ring buffers (until reboot) so the next collection still holds boot-time lines.
+            // Grow the ring buffers until reboot so the next collection retains boot-time lines.
             "logcat -b all -G 16M", "logcat -b all -g"},
         {"02_logcat_errors.txt", "logcat -b all -d -v threadtime '*:E'"},
-        {"03_dmesg.txt", "dmesg -T || dmesg"},
+        {"03_dmesg.txt", "dmesg -T || dmesg", "logcat -b kernel -d -v threadtime"},
         {"04_pstore_last_kmsg.txt", "ls -la /sys/fs/pstore", dumpFiles("/sys/fs/pstore/*", ""),
             "cat /proc/last_kmsg", "logcat -L -b all -d -v threadtime",
             "for f in /data/local/tmp/boot*.log; do [ -f \"$f\" ] && { echo \"## $f\"; cat \"$f\"; }; done"},
@@ -83,29 +85,46 @@ final class LogCollector {
         this.listener = listener;
     }
 
-    /** Collects every section into a new timestamped zip in {@code dir} and returns it. */
+    /** Collects logs in non-root privileged mode (sh -c, skipping su probe). */
     File collect() throws IOException, InterruptedException {
+        return collect(false);
+    }
+
+    /** Collects every section into a new timestamped zip in {@code dir}, probing su only when {@code tryRoot} is true. */
+    File collect(boolean tryRoot) throws IOException, InterruptedException {
         Date now = new Date();
         File zip = new File(dir, ZIP_PREFIX + format("yyyyMMdd-HHmmss", now, TimeZone.getDefault()) + ".zip");
+        listener.onStart(tryRoot, dir.getPath());
 
-        listener.status("Cek root: su -c id (setujui di SukiSU bila diminta)...");
-        ByteArrayOutputStream probeOut = new ByteArrayOutputStream();
-        int probe = runOrFail(true, "id", probeOut);
-        boolean root = probe == 0 && probeOut.toString("UTF-8").contains("uid=0");
+        boolean root = false;
+        int probe = -1;
+        String probeText = "skipped";
+        String mode = "system_privileged";
+        if (tryRoot) {
+            ByteArrayOutputStream probeOut = new ByteArrayOutputStream();
+            probe = runOrFail(true, "id", probeOut);
+            probeText = probeOut.toString("UTF-8").trim();
+            root = probe == 0 && probeText.contains("uid=0");
+            mode = root ? "root_su" : "root_fallback_sh";
+        }
         String shell = root ? "su" : "sh";
-        listener.status(root ? "Root OK, memakai su -c" : "Tanpa root (su exit=" + probe + "), memakai sh -c");
+        listener.onRootResult(tryRoot, root, probe);
 
         ZipOutputStream zos = new ZipOutputStream(new FileOutputStream(zip));
         try {
             for (int i = 0; i < SECTIONS.length; i++) {
                 String[] section = SECTIONS[i];
-                listener.status("[" + (i + 1) + "/" + SECTIONS.length + "] " + section[0]);
+                listener.onSection(i + 1, SECTIONS.length, section[0]);
                 zos.putNextEntry(new ZipEntry(section[0]));
                 if (i == 0) {
-                    write(zos, "OneUI95 Log Reporter\ncollected_utc=" + format("yyyy-MM-dd HH:mm:ss 'UTC'", now,
-                        TimeZone.getTimeZone("UTC")) + "\ncollected_local=" + format("yyyy-MM-dd HH:mm:ss zzz",
-                        now, TimeZone.getDefault()) + "\nsu_probe_exit=" + probe + "\nsu_granted=" + root
-                        + "\nshell=" + shell + " -c\nsu_probe_output=" + probeOut.toString("UTF-8").trim() + "\n\n");
+                    write(zos, "OneUI95 Log Reporter\n"
+                        + "mode=" + mode + "\n"
+                        + "collected_utc=" + format("yyyy-MM-dd HH:mm:ss 'UTC'", now, TimeZone.getTimeZone("UTC")) + "\n"
+                        + "collected_local=" + format("yyyy-MM-dd HH:mm:ss zzz", now, TimeZone.getDefault()) + "\n"
+                        + "su_probe_exit=" + (tryRoot ? String.valueOf(probe) : "skipped") + "\n"
+                        + "su_granted=" + root + "\n"
+                        + "shell=" + shell + " -c\n"
+                        + "su_probe_output=" + probeText + "\n\n");
                 }
                 write(zos, "===== collector: shell=" + shell + " exit=" + runOrFail(root, script(section), zos) + "\n");
                 zos.closeEntry();
@@ -113,12 +132,11 @@ final class LogCollector {
         } finally {
             zos.close();
         }
-        listener.status("ZIP: " + zip + " (" + zip.length() / 1024 + " KiB)");
+        listener.onZipReady(zip, zip.length());
 
         if (root) {
             int rc = runOrFail(true, "cp " + quote(zip.getPath()) + " " + DOWNLOAD_DIR, new ByteArrayOutputStream());
-            listener.status(rc == 0 ? "Disalin ke " + DOWNLOAD_DIR + zip.getName()
-                : "Gagal menyalin ke " + DOWNLOAD_DIR + " (exit=" + rc + ")");
+            listener.onDownloadCopy(rc == 0, DOWNLOAD_DIR + zip.getName(), rc);
         }
         return zip;
     }
@@ -167,8 +185,7 @@ final class LogCollector {
 
     /**
      * Copies command output as clean UTF-8 text so every section stays greppable: invalid UTF-8 becomes U+FFFD
-     * and control characters other than tab/newline/CR (NULs from /proc/self/attr/current, binary sysfs values
-     * such as UVC guidFormat) become a visible {@code \xNN}.
+     * and control characters other than tab/newline/CR become a visible {@code \xNN}.
      */
     static void copyText(InputStream in, OutputStream out) throws IOException {
         Reader r = new InputStreamReader(in, "UTF-8");  // InputStreamReader replaces malformed input
@@ -208,7 +225,7 @@ final class LogCollector {
         return f.format(date);
     }
 
-    /** Host smoke test used by build_vps.sh: collect into args[0] with the host's own su/sh. */
+    /** Host smoke test used by build_vps.sh: collect into args[0] with the host's own shell. */
     public static void main(String[] args) throws Exception {
         if (args[0].equals("--selftest")) {
             ByteArrayOutputStream got = new ByteArrayOutputStream();
@@ -222,8 +239,28 @@ final class LogCollector {
         }
         new LogCollector(new File(args[0]), new Listener() {
             @Override
-            public void status(String line) {
-                System.out.println(line);
+            public void onStart(boolean tryRoot, String dirPath) {
+                System.out.println("collect dir=" + dirPath + " tryRoot=" + tryRoot);
+            }
+
+            @Override
+            public void onRootResult(boolean tryRoot, boolean granted, int exitCode) {
+                System.out.println("shell tryRoot=" + tryRoot + " granted=" + granted + " exit=" + exitCode);
+            }
+
+            @Override
+            public void onSection(int index, int total, String entryName) {
+                System.out.println("[" + index + "/" + total + "] " + entryName);
+            }
+
+            @Override
+            public void onZipReady(File zip, long bytes) {
+                System.out.println("zip=" + zip + " bytes=" + bytes);
+            }
+
+            @Override
+            public void onDownloadCopy(boolean ok, String path, int exitCode) {
+                System.out.println("download_copy ok=" + ok + " path=" + path + " exit=" + exitCode);
             }
         }).collect();
     }

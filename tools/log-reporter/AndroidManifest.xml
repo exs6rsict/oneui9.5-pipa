@@ -1,14 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.pipa.port95.logreporter"
-    android:versionCode="2"
-    android:versionName="1.1">
+    android:versionCode="3"
+    android:versionName="2.0">
 
     <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="29" />
 
+    <uses-permission android:name="android.permission.READ_LOGS" />
+    <uses-permission android:name="android.permission.DUMP" />
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
+
     <application
         android:label="@string/app_name"
-        android:theme="@android:style/Theme.Material.Light"
+        android:icon="@drawable/ic_launcher"
+        android:theme="@style/AppTheme"
         android:allowBackup="false">
 
         <!-- configChanges: rotating the tablet must not restart the activity mid-collection -->

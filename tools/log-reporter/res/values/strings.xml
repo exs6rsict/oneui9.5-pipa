@@ -1,4 +1,46 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">OneUI95 Log Reporter</string>
+    <string name="app_title">OneUI95 Log Reporter</string>
+    <string name="app_subtitle">Xiaomi Pad 6 (pipa) · One UI 9.5</string>
+
+    <string name="mode_privileged_active">Privileged Permissions: Active</string>
+    <string name="mode_standard_shell">Standard Shell Mode (Non-Privileged)</string>
+
+    <string name="zip_latest_info">Latest ZIP: %1$s (%2$d KiB)</string>
+    <string name="zip_none">No log archive yet. Collect logs to create one.</string>
+
+    <string name="step_ready">Ready to collect diagnostic logs</string>
+    <string name="step_collecting">Collecting [%1$d/%2$d]: %3$s</string>
+    <string name="step_done">Collection complete (%1$d KiB)</string>
+    <string name="step_failed">Collection failed: %1$s</string>
+
+    <string name="btn_collect">Collect All Logs (.zip)</string>
+    <string name="btn_collecting">Collecting Logs...</string>
+    <string name="btn_share">Share ZIP</string>
+    <string name="btn_save">Save As...</string>
+
+    <string name="root_toggle_title">Include root-only logs (su)</string>
+    <string name="root_toggle_subtitle">Prompts SukiSU for pstore, raw dmesg, and /data/adb listings. Off by default.</string>
+
+    <string name="console_title">Diagnostic Output</string>
+    <string name="console_dir">ZIP folder: %1$s</string>
+    <string name="console_perm_detail">Permissions: READ_LOGS=%1$s, DUMP=%2$s</string>
+    <string name="console_start_privileged">Starting collection in privileged shell mode (sh -c, no su prompt): %1$s</string>
+    <string name="console_start_root">Starting collection with root probe (su -c id; approve SukiSU if prompted): %1$s</string>
+    <string name="console_root_skipped">Shell mode: sh -c (root probe skipped by default)</string>
+    <string name="console_root_granted">Root granted (exit=%1$d), using su -c</string>
+    <string name="console_root_denied">Root not granted (su exit=%1$d), falling back to sh -c</string>
+    <string name="console_section">[%1$d/%2$d] %3$s</string>
+    <string name="console_zip_ready">ZIP ready: %1$s (%2$d KiB)</string>
+    <string name="console_done_hint">Done. Tap "Share ZIP" or "Save As..." to export.</string>
+    <string name="console_download_ok">Copied to %1$s</string>
+    <string name="console_download_fail">Failed to copy to %1$s (exit=%2$d)</string>
+    <string name="console_no_zip">No ZIP archive found. Collect logs first.</string>
+    <string name="console_saved">Saved to: %1$s</string>
+    <string name="console_error">ERROR: %1$s</string>
+
+    <string name="share_chooser_title">Share %1$s</string>
+    <string name="perm_granted">granted</string>
+    <string name="perm_denied">denied</string>
 </resources>
