@@ -1,6 +1,6 @@
 """OneUI95 Log Reporter: offline checks of manifest, privapp permissions, resources, sources,
 build script, and the built APK when present ($LOG_REPORTER_APK, or artifacts/log-reporter/)."""
-import glob, hashlib, os, re, subprocess, unittest, zipfile
+import glob, hashlib, importlib.util, os, re, shutil, stat, subprocess, tempfile, unittest, zipfile
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
@@ -67,8 +67,8 @@ class ManifestTest(unittest.TestCase):
 
     def test_package_version_and_sdk_levels(self):
         self.assertEqual(self.root.get("package"), "com.pipa.port95.logreporter")
-        self.assertEqual(self.root.get(A + "versionCode"), "3")
-        self.assertEqual(self.root.get(A + "versionName"), "2.0")
+        self.assertEqual(self.root.get(A + "versionCode"), "4")
+        self.assertEqual(self.root.get(A + "versionName"), "2.1")
         sdk = self.root.find("uses-sdk")
         self.assertEqual((sdk.get(A + "minSdkVersion"), sdk.get(A + "targetSdkVersion")), ("23", "29"))
 
@@ -187,10 +187,58 @@ class SourceTest(unittest.TestCase):
     def test_collector_is_pure_java_for_host_smoke_test(self):
         self.assertNotIn("import android", self.collector)
 
+    def _array_block(self, name):
+        m = re.search(rf"static final String\[\]\[\] {name} = \{{(.*?)\n    \}};", self.collector, re.S)
+        self.assertIsNotNone(m, f"missing {name}")
+        return m.group(1)
+
     def test_sections_in_required_order(self):
-        self.assertEqual(re.findall(r'\{"(\d\d_[a-z0-9_]+\.txt)"', self.collector), SECTIONS)
+        self.assertIn("SECTIONS = ROOT_SECTIONS;", self.collector)
+        self.assertIn("sectionsForMode(boolean root)", self.collector)
+        for name in ("NON_ROOT_SECTIONS", "ROOT_SECTIONS"):
+            with self.subTest(name=name):
+                self.assertEqual(re.findall(r'\{"(\d\d_[a-z0-9_]+\.txt)"', self._array_block(name)), SECTIONS)
+
+    def test_non_root_sections_clean_and_complete(self):
+        non_root = self._array_block("NON_ROOT_SECTIONS")
+        # Strip the section entry filenames ("03_dmesg.txt") before checking command text for "dmesg".
+        commands_only = re.sub(r'\{"\d\d_[a-z0-9_]+\.txt",', "{", non_root)
+        self.assertIsNone(re.search(r'"getprop(?:\s*\|[^"]*)?"', commands_only), "bare getprop in NON_ROOT_SECTIONS")
+        for forbidden in ("getprop |", "/config/usb_gadget", "/sys/fs/pstore", "/proc/last_kmsg",
+                          "/data/adb", "/sys/class/", "/data/tombstones", "/proc/mounts",
+                          "dmesg", "ps -A", "service list"):
+            with self.subTest(forbidden=forbidden):
+                self.assertNotIn(forbidden, commands_only)
+
+        named_props = (
+            "ro.build.fingerprint", "ro.system.build.fingerprint", "ro.build.display.id",
+            "ro.build.characteristics", "ro.sf.lcd_density", "ro.carrier",
+            "ro.csc.sales_code", "ro.csc.countryiso_code", "ro.secure", "ro.debuggable",
+            "ro.adb.secure", "sys.boot_completed", "ro.boot.slot_suffix", "ro.boottime.init",
+            "sys.usb.config", "sys.usb.state", "persist.sys.usb.config",
+            "persist.vendor.usb.config", "persist.traced.enable", "persist.logd.audit.rate",
+            "init.svc.adbd", "init.svc.surfaceflinger", "init.svc.audioserver",
+        )
+        for key in named_props:
+            with self.subTest(prop=key):
+                self.assertIn(f"getprop {key}", non_root)
+
+        for cmd in ("getenforce", '"id"', "uname -a", "date -u", '"date"',
+                    "logcat -b all -g", "logcat -b all -d -v threadtime", "logcat -b all -G 16M",
+                    "logcat -b all -d -v threadtime '*:E'", "logcat -b kernel -d -v threadtime",
+                    "logcat -L -b all -d -v threadtime", "wm density", "wm size",
+                    "settings get secure display_density_forced", "dumpsys display",
+                    "dumpsys window displays", "dumpsys usb", "dumpsys battery",
+                    "dumpsys thermalservice", "dumpsys audio", "dumpsys media.audio_flinger",
+                    "dumpsys activity top", "dumpsys dropbox --print system_server_crash",
+                    "dumpsys dropbox --print system_app_crash", "pm list packages -f -U",
+                    "cmd overlay list", "cmd overlay dump", "dumpsys overlay",
+                    "dumpsys package com.port95.pipa.privacy.rro", "[root required]"):
+            with self.subTest(cmd=cmd):
+                self.assertIn(cmd, non_root)
 
     def test_required_commands_present(self):
+        root_block = self._array_block("ROOT_SECTIONS")
         for cmd in ("logcat -b all -d -v threadtime", "'*:E'", "dmesg -T || dmesg",
                     "logcat -b kernel -d -v threadtime", "/sys/fs/pstore/*",
                     "/proc/last_kmsg", "avc:|denied|sukisu|ksu|erofs|bpf|traced", '"getprop"',
@@ -205,11 +253,12 @@ class SourceTest(unittest.TestCase):
                     "cat /config/usb_gadget/g1/configs/b.1/strings/0x409/configuration",
                     "ls -l /config/usb_gadget/g1/configs/b.1", "logcat -b all -G", "logcat -L",
                     "/data/local/tmp/boot", "getprop sys.boot_completed", "display_density_forced",
-                    "dumpsys usb", "dumpsys battery", "dumpsys display", "dumpsys window displays",
+                    "dumpsys usb", "dumpsys battery", "dumpsys thermalservice", "dumpsys audio",
+                    "dumpsys media.audio_flinger", "dumpsys display", "dumpsys window displays",
                     "dumpsys activity top", "uname -a", "getenforce", "ksud", "boot.?control",
                     "getprop ro.build.fingerprint", "getprop traced.relay_producer_port"):
             with self.subTest(cmd):
-                self.assertIn(cmd, self.collector)
+                self.assertIn(cmd, root_block)
 
     def test_invalid_activity_crashes_command_removed(self):
         self.assertNotIn("dumpsys activity crashes", self.collector)
@@ -246,7 +295,7 @@ class SourceTest(unittest.TestCase):
         for symbol in ("R.layout.activity_main", "Manifest.permission.READ_LOGS", "Manifest.permission.DUMP",
                        "checkSelfPermission(", "ProgressBar", "Switch", "Intent.ACTION_SEND",
                        "FLAG_GRANT_READ_URI_PERMISSION", "ACTION_CREATE_DOCUMENT", "new Thread(",
-                       "collect(tryRoot)"):
+                       "sectionsForMode(tryRoot)", "collect(tryRoot)"):
             with self.subTest(symbol):
                 self.assertIn(symbol, self.ui)
         self.assertIn('MIME = "application/zip"', self.src["ZipProvider.java"])
@@ -282,6 +331,103 @@ class BuildScriptTest(unittest.TestCase):
                 self.assertNotIn(word, self.script)
 
 
+class HostJvmTest(unittest.TestCase):
+    COLLECTOR_JAVA = os.path.join(SRC, "LogCollector.java")
+
+    def _run_collector(self, args, extra_env=None):
+        env = os.environ.copy()
+        if extra_env:
+            env.update(extra_env)
+        return subprocess.run(
+            [shutil.which("java") or "java", self.COLLECTOR_JAVA, *args],
+            capture_output=True, text=True, env=env, check=True,
+        )
+
+    def _assert_clean_zip(self, zip_path):
+        with zipfile.ZipFile(zip_path) as zf:
+            self.assertEqual(zf.namelist(), SECTIONS)
+            contents = {}
+            for name in SECTIONS:
+                text = zf.read(name).decode("utf-8")
+                self.assertIsNone(re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", text), name)
+                contents[name] = text
+            return contents
+
+    def test_selftest_passes(self):
+        res = self._run_collector(["--selftest"])
+        self.assertIn("selftest OK", res.stdout)
+
+    def test_collect_non_root_skips_su_and_raw_probes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_bin = os.path.join(tmp, "bin")
+            os.mkdir(fake_bin)
+            su_path = os.path.join(fake_bin, "su")
+            Path(su_path).write_text("#!/bin/sh\necho SHOULD_NOT_RUN_SU >&2\nexit 99\n", encoding="utf-8")
+            os.chmod(su_path, stat.S_IRWXU)
+            out_dir = os.path.join(tmp, "out")
+            os.mkdir(out_dir)
+
+            res = self._run_collector([out_dir], {"PATH": f"{fake_bin}:{os.environ.get('PATH', '')}"})
+            self.assertIn("tryRoot=false", res.stdout)
+            zips = list(Path(out_dir).glob("pipa-oneui95-logs-*.zip"))
+            self.assertEqual(len(zips), 1)
+            contents = self._assert_clean_zip(zips[0])
+
+            summary = contents["00_summary.txt"]
+            self.assertIn("mode=system_privileged", summary)
+            self.assertIn("su_probe_exit=skipped", summary)
+            self.assertIn("su_granted=false", summary)
+            self.assertIn("shell=sh -c", summary)
+
+            self.assertNotIn("===== $ dmesg", contents["03_dmesg.txt"])
+            self.assertIn("[root required]", contents["03_dmesg.txt"])
+            self.assertIn("===== $ logcat -b kernel -d -v threadtime", contents["03_dmesg.txt"])
+            self.assertNotIn("===== $ getprop\n", contents["06_getprop.txt"])
+            self.assertIn("===== $ getprop ro.build.fingerprint", contents["06_getprop.txt"])
+            self.assertIn("[root required]", contents["08_usb_battery_thermals.txt"])
+            self.assertIn("===== $ dumpsys thermalservice", contents["08_usb_battery_thermals.txt"])
+
+    def test_collect_root_fallback_and_granted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_bin = os.path.join(tmp, "bin")
+            os.mkdir(fake_bin)
+            su_path = os.path.join(fake_bin, "su")
+            env = {"PATH": f"{fake_bin}:{os.environ.get('PATH', '')}"}
+
+            # Denied su falls back to sh and NON_ROOT_SECTIONS.
+            Path(su_path).write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+            os.chmod(su_path, stat.S_IRWXU)
+            denied_dir = os.path.join(tmp, "denied")
+            os.mkdir(denied_dir)
+            self._run_collector([denied_dir, "--root"], env)
+            denied_zip = next(Path(denied_dir).glob("pipa-oneui95-logs-*.zip"))
+            denied_contents = self._assert_clean_zip(denied_zip)
+            self.assertIn("mode=root_fallback_sh", denied_contents["00_summary.txt"])
+            self.assertIn("su_granted=false", denied_contents["00_summary.txt"])
+            self.assertNotIn("===== $ dmesg", denied_contents["03_dmesg.txt"])
+
+            # Granted su selects ROOT_SECTIONS.
+            Path(su_path).write_text(
+                "#!/bin/sh\nif [ \"$2\" = \"id\" ]; then echo 'uid=0(root) gid=0(root)'; exit 0; fi\n"
+                "exec /bin/sh \"$@\"\n",
+                encoding="utf-8",
+            )
+            os.chmod(su_path, stat.S_IRWXU)
+            root_dir = os.path.join(tmp, "granted")
+            os.mkdir(root_dir)
+            res = self._run_collector([root_dir, "--root"], env)
+            self.assertIn("download_copy ok=", res.stdout)
+            root_zip = next(Path(root_dir).glob("pipa-oneui95-logs-*.zip"))
+            root_contents = self._assert_clean_zip(root_zip)
+            self.assertIn("mode=root_su", root_contents["00_summary.txt"])
+            self.assertIn("su_granted=true", root_contents["00_summary.txt"])
+            self.assertIn("shell=su -c", root_contents["00_summary.txt"])
+            self.assertIn("===== $ dmesg -T || dmesg", root_contents["03_dmesg.txt"])
+            self.assertIn("===== $ getprop\n", root_contents["06_getprop.txt"])
+            self.assertIn("===== $ ps -A", root_contents["09_ps_services.txt"])
+            self.assertIn("===== $ service list", root_contents["09_ps_services.txt"])
+
+
 @unittest.skipUnless(find_apk(), "no built APK found")
 class ApkTest(unittest.TestCase):
     def setUp(self):
@@ -299,6 +445,20 @@ class ApkTest(unittest.TestCase):
             f"missing sw600dp-land layout in {names}",
         )
         self.assertLess(os.path.getsize(self.apk), 1 << 20)
+
+    def test_manifest_and_signer_via_apkcompat(self):
+        spec = importlib.util.spec_from_file_location("apkcompat", os.path.join(ROOT, "scripts", "apkcompat.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        info = mod.apk_info(self.apk)
+        self.assertEqual(info["package"], "com.pipa.port95.logreporter")
+        self.assertEqual(info["versionCode"], 4)
+        self.assertEqual(info["versionName"], "2.1")
+        self.assertEqual(info["signing_scheme"], "v3")
+        self.assertEqual(
+            info["signer_sha256"],
+            ["81f7e9425c257be8b0be3fe84c6c175498d188faf1567834a282a297c34493e5"],
+        )
 
     def test_sha256sums_matches_when_present(self):
         sums = os.path.join(os.path.dirname(self.apk), "SHA256SUMS")

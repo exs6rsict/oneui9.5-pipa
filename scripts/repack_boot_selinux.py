@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Standalone boot.img cmdline repack helper for SELINUX_MODE=permissive|enforcing.
 
-Keeps permissive mode byte-identical and can set the audit queue limit in enforcing mode.
+Keeps permissive mode byte-identical unless the audit queue limit is overridden.
 Preserves the unpacked kernel, ramdisk, header fields, and AVB hash footer metadata."""
 import argparse
 import hashlib
@@ -19,12 +19,14 @@ VALID_MODES = ("permissive", "enforcing")
 def cmdline_for_mode(base_cmdline, selinux_mode, audit_backlog_limit=None):
     if selinux_mode not in VALID_MODES:
         raise ValueError(f"unsupported SELINUX_MODE {selinux_mode!r}; expected one of {VALID_MODES}")
-    if audit_backlog_limit is not None and (selinux_mode != "enforcing" or audit_backlog_limit <= 0):
-        raise ValueError("audit_backlog_limit requires enforcing mode and a positive value")
-    if selinux_mode == "permissive":
+    if audit_backlog_limit is not None and audit_backlog_limit <= 0:
+        raise ValueError("audit_backlog_limit requires a positive value")
+    if selinux_mode == "permissive" and audit_backlog_limit is None:
         return base_cmdline
-    tokens = [tok for tok in base_cmdline.split() if not tok.startswith("enforcing=")]
-    tokens.append("enforcing=1")
+    tokens = base_cmdline.split()
+    if selinux_mode == "enforcing":
+        tokens = [tok for tok in tokens if not tok.startswith("enforcing=")]
+        tokens.append("enforcing=1")
     if audit_backlog_limit is not None:
         tokens = [tok for tok in tokens if not tok.startswith("audit_backlog_limit=")]
         tokens.append(f"audit_backlog_limit={audit_backlog_limit}")
@@ -125,7 +127,7 @@ def main(argv=None):
     ap.add_argument("--output", required=True, help="Output boot.img path")
     ap.add_argument("--mode", default=os.environ.get("SELINUX_MODE", "permissive"),
                     choices=VALID_MODES, help="SELinux mode (default: SELINUX_MODE env or permissive)")
-    ap.add_argument("--audit-backlog-limit", type=int, help="Override the audit queue limit in enforcing mode")
+    ap.add_argument("--audit-backlog-limit", type=int, help="Override the audit queue limit")
     ns = ap.parse_args(argv)
     res = repack_boot(ns.input, ns.output, selinux_mode=ns.mode, audit_backlog_limit=ns.audit_backlog_limit)
     print(json.dumps(res, sort_keys=True))

@@ -5,14 +5,22 @@
 /logs/
 /out/
 
-# Extracted OEM metadata, device layout and local worker evidence
+# Extracted OEM metadata, device layout, and local reports
 /inventory/
 /reports/*
-!/reports/CHECKPOINT.md
 
-# Local credentials, agent runbooks, and Python caches
+# Local credentials, agent runbooks, roadmap, and Python caches
+AGENTS.md
+CLAUDE.md
 /.agents/
+/.claude/
+ROADMAP.md
+/file_contexts
 .env
 .env.*
+.pixeldrain*
+*.key
+*.p12
+*.pem
 __pycache__/
 *.pyc

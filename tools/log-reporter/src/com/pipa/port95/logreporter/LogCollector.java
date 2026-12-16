@@ -37,7 +37,69 @@ final class LogCollector {
     // Bound per command so one hung dumpsys cannot stall collection.
     static final int CMD_TIMEOUT_S = 90;
 
-    static final String[][] SECTIONS = {
+    static final String[][] NON_ROOT_SECTIONS = {
+        {"00_summary.txt", "date -u", "date", "id", "uname -a", "getenforce",
+            "getprop ro.build.fingerprint", "getprop ro.system.build.fingerprint",
+            "getprop ro.build.display.id", "getprop ro.build.characteristics",
+            "getprop ro.sf.lcd_density", "getprop ro.carrier",
+            "getprop ro.csc.sales_code", "getprop ro.csc.countryiso_code",
+            "getprop ro.secure", "getprop ro.debuggable", "getprop ro.adb.secure",
+            "getprop sys.boot_completed", "getprop ro.boot.slot_suffix", "getprop ro.boottime.init",
+            "getprop sys.usb.config", "getprop sys.usb.state",
+            "getprop persist.sys.usb.config", "getprop persist.vendor.usb.config",
+            "getprop persist.traced.enable", "getprop persist.logd.audit.rate",
+            "getprop init.svc.adbd", "getprop init.svc.surfaceflinger", "getprop init.svc.audioserver",
+            "pm list packages -U | grep -iE 'boot.?control'",
+            // Density check: build prop vs. what WindowManager and the display actually use (213 vs 280).
+            "wm density", "wm size", "settings get secure display_density_forced",
+            "dumpsys display | grep -iE 'density|mBaseDisplayInfo' | head -20",
+            "echo '[root required] su binary version probe skipped in non-root mode'"},
+        {"01_logcat_all.txt", "logcat -b all -g", "logcat -b all -d -v threadtime",
+            // Grow the ring buffers until reboot so the next collection retains boot-time lines.
+            "logcat -b all -G 16M", "logcat -b all -g"},
+        {"02_logcat_errors.txt", "logcat -b all -d -v threadtime '*:E'"},
+        {"03_dmesg.txt",
+            "echo '[root required] raw kernel ring buffer requires root; collecting logcat kernel buffer'",
+            "logcat -b kernel -d -v threadtime"},
+        {"04_pstore_last_kmsg.txt",
+            "echo '[root required] persistent store and last kernel log require root; collecting previous-boot logcat'",
+            "logcat -L -b all -d -v threadtime"},
+        {"05_avc_ksu_bpf_erofs.txt",
+            "echo '[root required] raw kernel AVC filter requires root; collecting logcat AVC lines'",
+            "logcat -b all -d -v threadtime | grep -iE 'avc:|denied'",
+            "logcat -b kernel -d -v threadtime | grep -iE 'avc:|denied|sukisu|ksu|erofs|bpf|traced'"},
+        {"06_getprop.txt",
+            "echo '[root required] unrestricted property enumeration requires root; running named queries'",
+            "getprop ro.build.fingerprint", "getprop ro.system.build.fingerprint",
+            "getprop ro.build.display.id", "getprop ro.build.characteristics",
+            "getprop ro.sf.lcd_density", "getprop ro.carrier",
+            "getprop ro.csc.sales_code", "getprop ro.csc.countryiso_code",
+            "getprop ro.secure", "getprop ro.debuggable", "getprop ro.adb.secure",
+            "getprop sys.boot_completed", "getprop ro.boot.slot_suffix", "getprop ro.boottime.init",
+            "getprop sys.usb.config", "getprop sys.usb.state",
+            "getprop persist.sys.usb.config", "getprop persist.vendor.usb.config",
+            "getprop persist.traced.enable", "getprop persist.logd.audit.rate",
+            "getprop init.svc.adbd", "getprop init.svc.surfaceflinger", "getprop init.svc.audioserver"},
+        {"07_mounts_selinux_ksu.txt",
+            "echo '[root required] mount table and su state directories require root; collecting process identity and SELinux context'",
+            "id", "getenforce", "cat /proc/self/attr/current"},
+        {"08_usb_battery_thermals.txt",
+            "echo '[root required] USB gadget configfs and raw power/thermal sysfs require root; collecting public dumpsys'",
+            "dumpsys usb", "dumpsys battery", "dumpsys thermalservice"},
+        {"09_ps_services.txt",
+            "echo '[root required] full process table and binder service registry require root; querying init.svc properties'",
+            "getprop init.svc.adbd", "getprop init.svc.surfaceflinger", "getprop init.svc.audioserver"},
+        {"10_packages_rro_display.txt", "pm list packages -f -U", "cmd overlay list", "cmd overlay dump",
+            "dumpsys overlay", "dumpsys package com.port95.pipa.privacy.rro",
+            "ls -l /system/product/overlay /data/resource-cache", "wm size", "wm density"},
+        {"11_dumpsys.txt",
+            "echo '[root required] native tombstone directory and full dropbox dump require root; collecting crash entries and service dumps'",
+            "dumpsys dropbox --print system_server_crash", "dumpsys dropbox --print system_app_crash",
+            "dumpsys audio", "dumpsys media.audio_flinger",
+            "dumpsys display", "dumpsys window displays", "dumpsys activity top"},
+    };
+
+    static final String[][] ROOT_SECTIONS = {
         {"00_summary.txt", "date -u", "date", "id", "uname -a", "getenforce",
             "getprop ro.build.fingerprint", "getprop ro.build.characteristics", "getprop ro.sf.lcd_density",
             "getprop ro.carrier", "getprop sys.usb.config", "getprop persist.sys.usb.config",
@@ -74,8 +136,16 @@ final class LogCollector {
             "wm size", "wm density"},
         {"11_dumpsys.txt", "dumpsys dropbox --print system_server_crash",
             "dumpsys dropbox --print system_app_crash", "ls -l /data/tombstones", "dumpsys dropbox --print", "dumpsys usb",
-            "dumpsys battery", "dumpsys display", "dumpsys window displays", "dumpsys activity top"},
+            "dumpsys battery", "dumpsys thermalservice", "dumpsys audio", "dumpsys media.audio_flinger",
+            "dumpsys display", "dumpsys window displays", "dumpsys activity top"},
     };
+
+    static final String[][] SECTIONS = ROOT_SECTIONS;
+
+    /** Selects clean authorized probes for non-root mode or full raw probes when root is granted. */
+    static String[][] sectionsForMode(boolean root) {
+        return root ? ROOT_SECTIONS : NON_ROOT_SECTIONS;
+    }
 
     private final File dir;
     private final Listener listener;
@@ -110,11 +180,12 @@ final class LogCollector {
         String shell = root ? "su" : "sh";
         listener.onRootResult(tryRoot, root, probe);
 
+        String[][] sections = sectionsForMode(root);
         ZipOutputStream zos = new ZipOutputStream(new FileOutputStream(zip));
         try {
-            for (int i = 0; i < SECTIONS.length; i++) {
-                String[] section = SECTIONS[i];
-                listener.onSection(i + 1, SECTIONS.length, section[0]);
+            for (int i = 0; i < sections.length; i++) {
+                String[] section = sections[i];
+                listener.onSection(i + 1, sections.length, section[0]);
                 zos.putNextEntry(new ZipEntry(section[0]));
                 if (i == 0) {
                     write(zos, "OneUI95 Log Reporter\n"
@@ -237,6 +308,7 @@ final class LogCollector {
             System.out.println("selftest OK");
             return;
         }
+        boolean tryRoot = args.length > 1 && "--root".equals(args[1]);
         new LogCollector(new File(args[0]), new Listener() {
             @Override
             public void onStart(boolean tryRoot, String dirPath) {
@@ -262,6 +334,6 @@ final class LogCollector {
             public void onDownloadCopy(boolean ok, String path, int exitCode) {
                 System.out.println("download_copy ok=" + ok + " path=" + path + " exit=" + exitCode);
             }
-        }).collect();
+        }).collect(tryRoot);
     }
 }

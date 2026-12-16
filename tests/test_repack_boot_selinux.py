@@ -89,6 +89,28 @@ class RepackBootSelinuxTest(unittest.TestCase):
         self.assertIn("Partition Name:        boot", avb)
         self.assertIn("0123456789abcdef", avb)
 
+    def test_permissive_cli_sets_only_backlog_and_preserves_payloads_and_avb(self):
+        src, kernel, ramdisk = _make_boot_img(self.d, cmdline="audit_backlog_limit=64", with_avb=True)
+        out = os.path.join(self.d, "out-backlog.img")
+        result = subprocess.run(
+            [sys.executable, rbs.__file__, "--input", src, "--output", out,
+             "--mode", "permissive", "--audit-backlog-limit", "8192"],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        unpacked = os.path.join(self.d, "unpacked-backlog")
+        args = rbs._unpack_args(out, unpacked)
+        self.assertEqual(args[args.index("--cmdline") + 1], "audit_backlog_limit=8192")
+        for source in (kernel, ramdisk):
+            with open(source, "rb") as before, open(os.path.join(unpacked, os.path.basename(source)), "rb") as after:
+                self.assertEqual(before.read(), after.read())
+        self.assertEqual(rbs._avb_footer(src), rbs._avb_footer(out))
+        alias_dir = os.path.join(self.d, "avb")
+        os.mkdir(alias_dir)
+        alias = os.path.join(alias_dir, "boot.img")
+        os.symlink(out, alias)
+        subprocess.run(["avbtool", "verify_image", "--image", alias], check=True, capture_output=True)
+
     def test_enforcing_mode_preserves_non_default_avb_metadata(self):
         src, _k, _r = _make_boot_img(
             self.d, cmdline="", with_avb=True, rollback_index=12, flags=2, hash_algorithm="sha512",

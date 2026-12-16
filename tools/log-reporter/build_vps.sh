@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Build, sign and verify OneUI95-LogReporter.apk on pipa-jakarta-vps (no Gradle, no AndroidX).
-# Usage (on the VPS, from a synced copy of tools/log-reporter/): bash build_vps.sh
+# Build, sign and verify OneUI95-LogReporter.apk on a Linux build host (no Gradle, no AndroidX).
+# Usage (from a copy of tools/log-reporter/): bash build_vps.sh
 # Everything lands in $BUILD (default ~/oneui9.5-pipa/log-reporter-build), never in ~/oneui9.5-pipa/src.
 # Touches no device: the only thing run besides the toolchain is the collector's host smoke test.
 set -euo pipefail
@@ -14,7 +14,7 @@ APK_NAME=OneUI95-LogReporter.apk
 MAX_BYTES=$((1024 * 1024))
 
 OUT=$BUILD/out
-KEYS=$BUILD/keystore            # reproducible signing key, kept on the VPS only (never committed)
+KEYS=$BUILD/keystore            # reproducible signing key, local only (never committed)
 KS=$KEYS/logreporter.p12
 PASS=$KEYS/storepass
 

@@ -89,7 +89,7 @@ public final class MainActivity extends Activity implements View.OnClickListener
     public void onClick(View v) {
         if (v == btnCollect) {
             final boolean tryRoot = switchRoot.isChecked();
-            progressBar.setMax(LogCollector.SECTIONS.length);
+            progressBar.setMax(LogCollector.sectionsForMode(tryRoot).length);
             progressBar.setProgress(0);
             stepStatus.setText(R.string.btn_collecting);
             runInBackground(new Job() {
