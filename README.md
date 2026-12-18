@@ -8,6 +8,33 @@ One UI 9.5 (Android 17, SDK 37.2) port for Xiaomi Pad 6 (`pipa`, SM8250 / SD870)
 - **Format:** Single Slot A `super.img` clean-flash archive (`boot.img`, `vendor_boot.img`, `dtbo.img`, `vbmeta.img`, `super.img`) flashed directly from bootloader mode.
 - **Changes:** See [CHANGELOG.md](CHANGELOG.md).
 
+## Known bugs and omitted features
+
+### Known bugs in v1 (`.p95a21`, planned fixes in upcoming v2)
+
+- **Single-region CSC:** v1 defaults to `XID` / `ID`, which breaks Samsung Account login for non-Indonesian users (standalone MultiCSC module or built-in MultiCSC planned in v2).
+- **Missing or broken apps and features in v1:** Quick Share (`AllShareAware`), Hotspot and USB tethering (`com.google.android.tethering` backend), `SamsungMessages` for Call & Message Continuity (CMC), magnetic cover folio sleep (`lid_behavior`), 3-app split screen, SukiSU Nova preload, and clean-flash preload installer permissions.
+- **Phone identity in Play Store:** `init` overrides global `ro.product.model` / `ro.product.name` with `SM-S948B` / `m3qxxx`; full `SM-X910` / `gts9uwifixx` tablet identity with Dolby pairing is planned in v2.
+- **Maximum Battery Saver crash:** toggling Maximum Battery Saver crashes `system_server` in `PDSHandler` because `SDHMS` is absent (same-size null-safe patch planned in v2).
+- **Battery Protection threshold no-op:** One UI writes missing Samsung sysfs `batt_full_capacity`; a `pipa` `battery_input_suspend` backend (`80/85/90/95%`) is planned in v2.
+- **USB DAC audio routing missing:** `audio_policy_configuration_sec.xml` omits `usb_audio_policy_configuration.xml` (planned in v2).
+- **Gboard crash on kernel 4.19:** `libmemorybudgetmanager.so` reads missing cgroup v2 `memory.events.local` (4-byte guard planned in v2).
+- **Dual-boot storage rounding:** Settings, Device Care, and My Files round `/data` + `/system` up to the next power of two, displaying unused partition gap as System on dual-boot layouts (dynamic 25% threshold patch planned in v2).
+- **Link to Windows companion missing:** `LinkToWindowsService` is present, but `com.microsoft.appmanager` (`YourPhone_P1_5`) is not preloaded in v1.
+
+### Omitted features and hardware limits
+
+- **Cellular calls and SMS:** `pipa` is Wi-Fi-only with no modem (`noril=yes`, `config_voice_capable=false`). Use Samsung Call & Message Continuity (CMC) with a linked Samsung phone instead.
+- **Screen resolution menu (hidden):** the `pipa` LCD exposes only one physical mode (`2880x1800`), so One UI's resolution switcher broke display density. Screen zoom and `280` dpi remain available.
+- **Adaptive color tone (hidden):** `pipa` has no Samsung CCT sensor.
+- **Quick Share offline AirDrop to iOS:** `MoseyApp` and `mosey_server` are present, but `pipa`'s B0 `qca_cld3_qca6390.ko` Wi-Fi driver lacks `ART_*` commands, Google OUI `0x001A11` vendor capability commands, and raw radiotap TX injection. Use Quick Share QR code or Samsung Cloud link sharing for iOS transfers.
+- **5-app split screen:** One UI 9.5 structurally limits split screen to 3 panes (`MAIN`, `SIDE`, `CELL`). Pop-up view already allows 5 active floating windows and 20 minimized pop-ups, separate from split panes.
+- **Fast Charging toggle (`AFC`):** Samsung's toggle writes missing `afc_disable` and fails silently with `ENOENT`. Hardware QC/PD fast charging continues to work normally.
+- **Samsung DeX:** the Samsung DeX package is absent from this system base. Wired DP Alt Mode (AOSP display out), Smart View, Second Screen, and Widevine L1/L3 level require live hardware verification.
+- **Samsung `SDHMS`:** intentionally omitted because it is tuned for S26 thermal/power hardware and is not shipped in B0 or D2.
+- **Xiaomi Smart Pen Gen 2 and magnetic pogo-pin keyboard:** native B0 HALs (`ITouchFeature`, `keyboardnanoapp`) are kept without community forced-120 Hz or `dmesg -cw` modules; live pairing and input require device testing.
+- **Play Integrity:** fails `BASIC`, `DEVICE`, and `STRONG` because the bootloader is unlocked and debug/root builds are active.
+
 ## Dual-boot warning
 
 Read this before flashing:
