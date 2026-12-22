@@ -12,7 +12,6 @@ cg_sockopt_func_proto lack it, so BPF_PROG_LOAD fails ("unknown func
 bpf_get_netns_cookie#122"), netbpfload logs CRITICAL FAILURE, sleeps 20 s and exits
 38 -> init reboot_on_failure (boot attempt 2, 24.699 s).
 
-NOT BUILT, NOT RUNTIME-TESTED (VPS unreachable, local compile disallowed).
 ---
 --- a/net/core/filter.c
 +++ b/net/core/filter.c

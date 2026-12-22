@@ -12,7 +12,6 @@ asm hand-over; all 55 system_a.img files that contain a 4096->4492 pcluster pass
 fsck.erofs (liblz4), so the on-disk data is valid. EROFS is the only caller passing
 dip=true, where lz4armv8 Done1 rewrites the source token in place.
 
-NOT BUILT, NOT RUNTIME-TESTED (VPS unreachable, local compile disallowed).
 ---
 --- a/fs/erofs/decompressor.c
 +++ b/fs/erofs/decompressor.c

@@ -42,13 +42,3 @@ v2.2 keeps Option A (clean non-root default with optional root override) and add
 | `11_dumpsys.txt` | `[root required]` note plus `dumpsys dropbox --print` (`system_server_crash`, `system_app_crash`), `dumpsys audio`, `dumpsys media.audio_flinger`, `dumpsys display`, `dumpsys window displays`, `dumpsys activity top` | Adds `ls -l /data/tombstones`, full `dumpsys dropbox --print`, `usb`, `battery`, `thermalservice` |
 
 Each command appears as `===== $ <cmd>` followed by its output and `----- exit=<code>`. Control bytes other than tab/newline/CR are escaped as `\xNN`, invalid UTF-8 as U+FFFD, and sensitive PII/session values are scrubbed in stream. Lines exceeding 65,536 characters after control-byte escaping are replaced in full with `[TRUNCATED_OVERLONG_LINE]` to prevent partial secrets from escaping at the buffer boundary. Each command has a 90 s timeout (exit 124 means timeout).
-
-## Build on Linux host
-
-```sh
-bash tools/log-reporter/build_vps.sh
-```
-
-The signing key and its password live under `~/oneui9.5-pipa/log-reporter-build/keystore/` (local only, never committed) and must be preserved across updates.
-
-Offline checks: `python3 -I -W error::ResourceWarning -m unittest discover -s tests -p "test_log_reporter.py" -v` (set `LOG_REPORTER_APK=<path>` to test a specific APK).

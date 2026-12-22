@@ -10,9 +10,9 @@ One UI 9.5 (Android 17, SDK 37.2) port for Xiaomi Pad 6 (`pipa`, SM8250 / SD870)
 
 ## v2 in testing (`.p95a25`)
 
-Boot 25 (`.p95a25`) booted on the owner's tablet after a clean flash on 2026-12-23: `zygote64` only, SELinux Enforcing, no tombstones, CSC `XID` picked by MultiCSC, and Slot A marked successful. The v2 changes are listed in [CHANGELOG.md](CHANGELOG.md).
+Boot 25 (`.p95a25`) booted on a Xiaomi Pad 6 after a clean flash on 2026-12-23: `zygote64` only, SELinux Enforcing, no tombstones, CSC `XID` picked by MultiCSC, and Slot A marked successful. The v2 changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
-Builds `.p95a23` and `.p95a24` do not boot. Their Tethering module has no 32-bit library, so the 32-bit zygote aborts while it preloads `libandroid.so` and init restarts both zygotes in a loop. `.p95a25` runs a 64-bit-only userspace, and `scripts/abi_gate.py` now checks every build for this class of missing library.
+Builds `.p95a23` and `.p95a24` do not boot. Their Tethering module has no 32-bit library, so the 32-bit zygote aborts while it preloads `libandroid.so` and init restarts both zygotes in a loop. `.p95a25` runs a 64-bit-only userspace, and every build now goes through an offline check for this class of missing library.
 
 ### Known bugs in v2 testing (`.p95a25`, fixes in progress)
 
@@ -63,8 +63,7 @@ Read this before flashing:
 | --- | --- |
 | [CHANGELOG.md](CHANGELOG.md) | Release changelog |
 | `patches/` | Kernel patches for `4.19.246-N0-kernel+` |
-| `scripts/`, `tests/` | Offline image, EROFS, LP layout, SELinux repack, and verification tools |
-| `tools/log-reporter/` | On-device `OneUI95 Log Reporter` diagnostic APK source and build script |
+| `tools/log-reporter/` | On-device `OneUI95 Log Reporter` diagnostic APK source |
 
 ## Credits
 

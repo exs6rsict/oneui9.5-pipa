@@ -21,7 +21,7 @@ Boot 25 booted on hardware on 2026-12-23. Not published yet. Builds `.p95a23` an
 - 64-bit-only userspace (`ro.zygote=zygote64`, empty `ro.product.cpu.abilist32`). Apps that ship only 32-bit native code are not supported.
 - The Xiaomi pen `xiaomi-touch` helper sends only touch mode 14 (double-tap wake) and no longer turns on game mode.
 - `OneUI95 Log Reporter` v2.2 redacts account names, emails, tokens, serial numbers, SSIDs, MAC addresses, and IP addresses before writing the zip.
-- New offline gate `scripts/abi_gate.py` resolves the libraries that each active zygote ABI preloads against the active APEX modules.
+- A new offline build check resolves the libraries that each active zygote ABI preloads against the active APEX modules.
 
 ### Known bugs
 

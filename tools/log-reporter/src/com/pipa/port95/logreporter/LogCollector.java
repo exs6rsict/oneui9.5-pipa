@@ -21,7 +21,7 @@ import java.util.zip.ZipOutputStream;
 
 /**
  * Runs diagnostic commands via {@code sh -c} (default privileged mode) or optional {@code su -c}
- * and streams each section into one zip. Uses only java.* so build_vps.sh can smoke-test it on the host JVM.
+ * and streams each section into one zip. Uses only java.* so it can also run on a desktop JVM for a smoke test.
  */
 final class LogCollector {
 
@@ -454,7 +454,7 @@ final class LogCollector {
         return f.format(date);
     }
 
-    /** Host smoke test used by build_vps.sh: collect into args[0] with the host's own shell. */
+    /** Desktop JVM smoke test: collect into args[0] with the local shell. */
     public static void main(String[] args) throws Exception {
         if (args[0].equals("--selftest")) {
             ByteArrayOutputStream got = new ByteArrayOutputStream();
