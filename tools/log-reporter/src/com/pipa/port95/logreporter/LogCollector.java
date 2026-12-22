@@ -14,6 +14,8 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 import java.util.TimeZone;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -254,26 +256,182 @@ final class LogCollector {
         return p.waitFor();
     }
 
+    private static final int LINE_FLUSH_CAP = 64 * 1024;
+
+    private static final Pattern P_ACCOUNT = Pattern.compile(
+        "Account\\s*\\{name=[^}\\r\\n]+(,\\s*type=[^}\\r\\n]+\\})");
+    private static final Pattern P_BEARER = Pattern.compile(
+        "(?i)\\b(Bearer|Basic)\\h+[A-Za-z0-9\\-_.=+/]{4,}");
+    private static final Pattern P_JWT = Pattern.compile(
+        "\\beyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]*)?(?![A-Za-z0-9_.-])");
+    private static final String SERIAL_KEYS = "m?serial(?:number|no)?|iSerial|imei|meid|imsi|iccid";
+    private static final String SECRET_KEYS = "access_token|refresh_token|id_token|auth_token|client_secret|"
+        + "password|passwd|secret|token|set-cookie|cookie|authorization|session_id|api_key";
+    private static final String QUOTED_VALUE = "\"(?:\\\\.|[^\"\\\\\\r\\n])*+\"?|'(?:\\\\.|[^'\\\\\\r\\n])*+'?";
+    private static final Pattern P_PROP_PRIVATE = Pattern.compile(
+        "(?i)(\\[(?:ro\\.ril\\.oem\\.sno|[^\\]\\s]*(?:"
+        + SERIAL_KEYS + "|"
+        + SECRET_KEYS + ")[^\\]\\s]*)\\]\\h*:\\h*\\[)([^\\]\\r\\n]*)(?=\\])");
+    private static final Pattern P_COOKIE_HEADER = Pattern.compile(
+        "(?i)\\b((?:set-cookie|cookie)\\h*:\\h*)([^\\r\\n]*)");
+    private static final Pattern P_KV_SECRET = Pattern.compile(
+        "(?i)\\b((?:" + SERIAL_KEYS + "|" + SECRET_KEYS + ")[\"']?\\h*[=:]\\h*)("
+        + QUOTED_VALUE + "|[^\\s,;)}\\]\"']+)");
+    private static final Pattern P_SSID = Pattern.compile(
+        "(?i)\\b((?:wifi_ssid|wifi\\h+ssid|ssid)[\"']?\\h*[=:]\\h*)("
+        + QUOTED_VALUE + "|[^,;\\r\\n}\\]]+?(?=\\h[\\w.-]+\\h*[=:]|[,;\\r\\n}\\]]|$))");
+    private static final Pattern P_EMAIL = Pattern.compile(
+        "\\b([A-Za-z0-9._%+-]+)@([A-Za-z0-9.-]+\\.[A-Za-z]{2,})\\b");
+    private static final Pattern P_MAC = Pattern.compile(
+        "(?i)\\b([0-9a-f]{2}([:-])[0-9a-f]{2}(?:\\2[0-9a-f]{2}){4})\\b");
+    private static final String IPV4 = "\\d{1,3}(?:\\.\\d{1,3}){3}";
+    private static final Pattern P_IPV4 = Pattern.compile(
+        "(?i)(?<![\\w.])(ver(?:sion(?:name|code)?)?[\"']?\\h*[=:]\\h*[\"']?)?("
+        + IPV4 + ")(?!\\w|\\.\\d)");
+    private static final Pattern P_IPV6 = Pattern.compile(
+        "(?i)(?<!\\w)(?:[0-9a-f]{0,4}:){2,7}(?:" + IPV4 + "|[0-9a-f]{0,4})(?![\\w:])");
+
+    private static boolean isBenignSentinel(String val) {
+        String s = val.trim();
+        if (s.length() >= 2 && ((s.startsWith("\"") && s.endsWith("\"")) || (s.startsWith("'") && s.endsWith("'")))) {
+            s = s.substring(1, s.length() - 1).trim();
+        }
+        String low = s.toLowerCase(Locale.US);
+        return low.isEmpty() || "true".equals(low) || "false".equals(low) || "null".equals(low)
+            || "none".equals(low) || "0".equals(low) || "1".equals(low) || "[]".equals(low)
+            || "{}".equals(low) || "<unknown ssid>".equals(low)
+            || "unknown ssid".equals(low) || "bearer".equals(low) || "basic".equals(low)
+            || "<REDACTED>".equals(s);
+    }
+
+    private static boolean isValidIpv4(String ip) {
+        String[] parts = ip.split("\\.");
+        if (parts.length != 4) {
+            return false;
+        }
+        for (String part : parts) {
+            try {
+                int v = Integer.parseInt(part);
+                if (v < 0 || v > 255) {
+                    return false;
+                }
+            } catch (NumberFormatException e) {
+                return false;
+            }
+        }
+        return !"127.0.0.1".equals(ip) && !"0.0.0.0".equals(ip);
+    }
+
+    /** Redacts personal accounts, tokens, serial numbers, Wi-Fi SSIDs, MACs, and IPs from one log line. */
+    static String redactLine(String line) {
+        String out = P_ACCOUNT.matcher(line).replaceAll("Account {name=<REDACTED>$1");
+        out = P_BEARER.matcher(out).replaceAll("$1 <REDACTED>");
+        out = P_JWT.matcher(out).replaceAll("<REDACTED_JWT>");
+        out = redactValues(P_PROP_PRIVATE, out);
+        out = redactValues(P_COOKIE_HEADER, out);
+        out = redactValues(P_KV_SECRET, out);
+        out = redactValues(P_SSID, out);
+
+        StringBuffer sb = new StringBuffer();
+        Matcher m = P_EMAIL.matcher(out);
+        while (m.find()) {
+            String domain = m.group(2);
+            // Android overlay filenames and versioned HAL library/service names can contain @.
+            if (!(m.group(1).endsWith("_") && domain.matches("[A-Z][A-Za-z0-9_]*\\.apk"))
+                    && !domain.matches("\\d+\\.\\d+(?:-service(?:[.-].*)?|\\.so)")) {
+                m.appendReplacement(sb, "<REDACTED_EMAIL>");
+            }
+        }
+        m.appendTail(sb);
+        out = sb.toString();
+
+        sb.setLength(0);
+        m = P_IPV6.matcher(out);
+        while (m.find()) {
+            String ip = m.group();
+            // Avoid treating timestamps and uncompressed MACs as IPv6.
+            int groups = ip.split(":", -1).length;
+            if (!"::".equals(ip) && (ip.contains("::") || groups == 8
+                    || (groups == 7 && ip.contains(".")))) {
+                m.appendReplacement(sb, "<REDACTED_IP>");
+            }
+        }
+        m.appendTail(sb);
+        out = sb.toString();
+
+        sb.setLength(0);
+        m = P_MAC.matcher(out);
+        while (m.find()) {
+            String mac = m.group(1).toLowerCase(Locale.US).replace('-', ':');
+            if (!"00:00:00:00:00:00".equals(mac) && !"ff:ff:ff:ff:ff:ff".equals(mac)) {
+                m.appendReplacement(sb, "<REDACTED_MAC>");
+            }
+        }
+        m.appendTail(sb);
+        out = sb.toString();
+
+        sb.setLength(0);
+        m = P_IPV4.matcher(out);
+        while (m.find()) {
+            if (m.group(1) == null && isValidIpv4(m.group(2))) {
+                m.appendReplacement(sb, "<REDACTED_IP>");
+            }
+        }
+        m.appendTail(sb);
+        return sb.toString();
+    }
+
+    private static String redactValues(Pattern pattern, String line) {
+        StringBuffer sb = new StringBuffer();
+        Matcher m = pattern.matcher(line);
+        while (m.find()) {
+            if (!isBenignSentinel(m.group(2))) {
+                m.appendReplacement(sb, Matcher.quoteReplacement(m.group(1) + "<REDACTED>"));
+            }
+        }
+        m.appendTail(sb);
+        return sb.toString();
+    }
+
     /**
-     * Copies command output as clean UTF-8 text so every section stays greppable: invalid UTF-8 becomes U+FFFD
-     * and control characters other than tab/newline/CR become a visible {@code \xNN}.
+     * Copies command output line-by-line as clean, redacted UTF-8 text: invalid UTF-8 becomes U+FFFD,
+     * control characters other than tab/newline/CR become a visible {@code \xNN}, and PII/secrets are scrubbed.
      */
     static void copyText(InputStream in, OutputStream out) throws IOException {
         Reader r = new InputStreamReader(in, "UTF-8");  // InputStreamReader replaces malformed input
         Writer w = new OutputStreamWriter(out, "UTF-8");
         char[] buf = new char[32 * 1024];
-        StringBuilder sb = new StringBuilder(buf.length + 64);
+        StringBuilder lineBuf = new StringBuilder(256);
+        boolean overlong = false;
         for (int n; (n = r.read(buf)) > 0; ) {
-            sb.setLength(0);
             for (int i = 0; i < n; i++) {
                 char c = buf[i];
+                if (c == '\n') {
+                    w.write(overlong ? "[TRUNCATED_OVERLONG_LINE]" : redactLine(lineBuf.toString()));
+                    w.write('\n');
+                    lineBuf.setLength(0);
+                    overlong = false;
+                    continue;
+                }
+                if (overlong) {
+                    continue;
+                }
                 if ((c < 0x20 && c != '\t' && c != '\n' && c != '\r') || c == 0x7f) {
-                    sb.append(String.format(Locale.US, "\\x%02x", (int) c));
+                    lineBuf.append(String.format(Locale.US, "\\x%02x", (int) c));
                 } else {
-                    sb.append(c);
+                    lineBuf.append(c);
+                }
+                if (lineBuf.length() > LINE_FLUSH_CAP) {
+                    // A partial line can contain an unrecognizable fragment of a secret.
+                    lineBuf.setLength(0);
+                    overlong = true;
                 }
             }
-            w.write(sb.toString());
+        }
+        if (overlong) {
+            w.write("[TRUNCATED_OVERLONG_LINE]");
+        } else if (lineBuf.length() > 0) {
+            w.write(redactLine(lineBuf.toString()));
         }
         w.flush();
     }
@@ -304,6 +462,14 @@ final class LogCollector {
             String want = "a\\x00b\\x01c\ufffdd\te\n";
             if (!want.equals(got.toString("UTF-8"))) {
                 throw new AssertionError("copyText: got [" + got.toString("UTF-8") + "] want [" + want + "]");
+            }
+            String sample = "Account {name=user@gmail.com, type=com.google} [ro.serialno]: [ABC123DEF9] "
+                + "SSID=MyHomeNet ip=192.168.1.42 aa:bb:cc:dd:ee:ff vendor_@NfcRROverlayDefault.apk password=None";
+            String red = redactLine(sample);
+            if (red.contains("user@gmail.com") || red.contains("ABC123DEF9") || red.contains("MyHomeNet")
+                    || red.contains("192.168.1.42") || red.contains("aa:bb:cc:dd:ee:ff")
+                    || !red.contains("vendor_@NfcRROverlayDefault.apk") || !red.contains("password=None")) {
+                throw new AssertionError("redactLine failed: " + red);
             }
             System.out.println("selftest OK");
             return;

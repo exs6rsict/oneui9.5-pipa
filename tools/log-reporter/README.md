@@ -1,10 +1,10 @@
 # OneUI95 Log Reporter
 
-Diagnostic APK (`com.pipa.port95.logreporter`, version 2.1 / versionCode 4, minSdk 23 / targetSdk 29) that gathers diagnostic logs from the pipa One UI 9.5 port into one zip archive. Built directly with `aapt`, `javac`, `dalvik-exchange`, and `apksigner` with no Gradle and no AndroidX.
+Diagnostic APK (`com.pipa.port95.logreporter`, version 2.2 / versionCode 5, minSdk 23 / targetSdk 29) that gathers diagnostic logs from the pipa One UI 9.5 port into one zip archive. Built directly with `aapt`, `javac`, `dalvik-exchange`, and `apksigner` with no Gradle and no AndroidX.
 
 ## Privileged installation and Option A mode
 
-v2.1 uses Option A (clean non-root default with optional root override):
+v2.2 keeps Option A (clean non-root default with optional root override) and adds streaming privacy redaction (`LogCollector.redactLine`) scrubbing account names, emails, Bearer/JWT tokens, cookies/secrets, device serial numbers, Wi-Fi SSIDs, MAC addresses, and IP addresses before writing to the zip:
 
 - Install the APK at `/system/priv-app/OneUI95LogReporter/OneUI95LogReporter.apk`.
 - Install `privapp-permissions-port95-logreporter.xml` at `/system/etc/permissions/privapp-permissions-port95-logreporter.xml`.
@@ -41,7 +41,7 @@ v2.1 uses Option A (clean non-root default with optional root override):
 | `10_packages_rro_display.txt` | `pm list packages -f -U`, `cmd overlay list`/`dump`, `dumpsys overlay`, `dumpsys package com.port95.pipa.privacy.rro`, `ls -l /system/product/overlay /data/resource-cache`, `wm size`, `wm density` | Same |
 | `11_dumpsys.txt` | `[root required]` note plus `dumpsys dropbox --print` (`system_server_crash`, `system_app_crash`), `dumpsys audio`, `dumpsys media.audio_flinger`, `dumpsys display`, `dumpsys window displays`, `dumpsys activity top` | Adds `ls -l /data/tombstones`, full `dumpsys dropbox --print`, `usb`, `battery`, `thermalservice` |
 
-Each command appears as `===== $ <cmd>` followed by its output and `----- exit=<code>`. Control bytes other than tab/newline/CR are escaped as `\xNN` and invalid UTF-8 as U+FFFD. Each command has a 90 s timeout (exit 124 means timeout).
+Each command appears as `===== $ <cmd>` followed by its output and `----- exit=<code>`. Control bytes other than tab/newline/CR are escaped as `\xNN`, invalid UTF-8 as U+FFFD, and sensitive PII/session values are scrubbed in stream. Lines exceeding 65,536 characters after control-byte escaping are replaced in full with `[TRUNCATED_OVERLONG_LINE]` to prevent partial secrets from escaping at the buffer boundary. Each command has a 90 s timeout (exit 124 means timeout).
 
 ## Build on Linux host
 

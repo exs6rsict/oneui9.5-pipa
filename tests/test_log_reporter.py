@@ -67,8 +67,8 @@ class ManifestTest(unittest.TestCase):
 
     def test_package_version_and_sdk_levels(self):
         self.assertEqual(self.root.get("package"), "com.pipa.port95.logreporter")
-        self.assertEqual(self.root.get(A + "versionCode"), "4")
-        self.assertEqual(self.root.get(A + "versionName"), "2.1")
+        self.assertEqual(self.root.get(A + "versionCode"), "5")
+        self.assertEqual(self.root.get(A + "versionName"), "2.2")
         sdk = self.root.find("uses-sdk")
         self.assertEqual((sdk.get(A + "minSdkVersion"), sdk.get(A + "targetSdkVersion")), ("23", "29"))
 
@@ -357,6 +357,92 @@ class HostJvmTest(unittest.TestCase):
         res = self._run_collector(["--selftest"])
         self.assertIn("selftest OK", res.stdout)
 
+    def test_privacy_probe_suite(self):
+        probes = [
+            ("account-plain", "Account {name=sample-user, type=com.google}", "Account {name=<REDACTED>, type=com.google}"),
+            ("account-name-comma", "Account {name=Sample, User, type=com.google}", "Account {name=<REDACTED>, type=com.google}"),
+            ("bearer-standard", "Bearer synthetic-token", "Bearer <REDACTED>"),
+            ("basic-standard", "Basic c2FtcGxlOnBhc3M=", "Basic <REDACTED>"),
+            ("basic-short", "Basic YTpi", "Basic <REDACTED>"),
+            ("jwt-standard", "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTYifQ.sig999", "<REDACTED_JWT>"),
+            ("jwt-short-payload", "eyJhbGciOiJIUzI1NiJ9.e30.sig999", "<REDACTED_JWT>"),
+            ("bracketed-serial", "[ro.boot.serialno]: [SAMPLE123]", "[ro.boot.serialno]: [<REDACTED>]"),
+            ("bracketed-imei", "[persist.radio.imei]: [123456789012345]", "[persist.radio.imei]: [<REDACTED>]"),
+            ("bracketed-meid", "[ril.meid]: [ABCDEF12345678]", "[ril.meid]: [<REDACTED>]"),
+            ("bracketed-imsi", "[ril.imsi]: [123456789012345]", "[ril.imsi]: [<REDACTED>]"),
+            ("bracketed-iccid", "[ril.iccid]: [12345678901234567890]", "[ril.iccid]: [<REDACTED>]"),
+            ("serial-key", "serial=SAMPLE123", "serial=<REDACTED>"),
+            ("dumpsys-serial", "mSerialNumber=SAMPLE123", "mSerialNumber=<REDACTED>"),
+            ("imei-key", "imei=123456789012345", "imei=<REDACTED>"),
+            ("meid-key", "meid=ABCDEF12345678", "meid=<REDACTED>"),
+            ("imsi-key", "imsi=123456789012345", "imsi=<REDACTED>"),
+            ("iccid-key", "iccid=12345678901234567890", "iccid=<REDACTED>"),
+            ("serial-hyphen", "serialnumber=ABC-123-DEF", "serialnumber=<REDACTED>"),
+            ("password-plain", "password=SAMPLEPASS", "password=<REDACTED>"),
+            ("password-quoted", 'password="sample pass"', "password=<REDACTED>"),
+            ("password-single-quoted", "password='sample pass'", "password=<REDACTED>"),
+            ("password-escaped-quote", 'password="sample\\" pass"', "password=<REDACTED>"),
+            ("secret-json", '{"access_token":"sample token"}', '{"access_token":<REDACTED>}'),
+            ("secret-prop", "[persist.auth_token]: [sample token]", "[persist.auth_token]: [<REDACTED>]"),
+            ("generic-secret", "secret=sampleSecret", "secret=<REDACTED>"),
+            ("generic-token", "token=sampleToken", "token=<REDACTED>"),
+            ("multi-cookie", "Cookie: sid=sample1; other=sample2", "Cookie: <REDACTED>"),
+            ("multi-set-cookie", "Set-Cookie: sid=sample1; other=sample2; Secure", "Set-Cookie: <REDACTED>"),
+            ("cookie-partial-marker", "Cookie: <REDACTED>; sid=sample2", "Cookie: <REDACTED>"),
+            ("ssid-quoted", 'SSID="Sample Network"', "SSID=<REDACTED>"),
+            ("ssid-single-quoted", "SSID='Sample Network'", "SSID=<REDACTED>"),
+            ("ssid-unquoted", "SSID=Sample Network", "SSID=<REDACTED>"),
+            ("email-domain-digit", "user@123example.test", "<REDACTED_EMAIL>"),
+            ("email-standard", "user@example.test", "<REDACTED_EMAIL>"),
+            ("email-file-tld", "user@example.so", "<REDACTED_EMAIL>"),
+            ("mac-colon", "aa:bb:cc:dd:ee:ff", "<REDACTED_MAC>"),
+            ("mac-hyphen", "aa-bb-cc-dd-ee-ff", "<REDACTED_MAC>"),
+            ("mac-colon-key", "MAC:aa:bb:cc:dd:ee:ff", "MAC:<REDACTED_MAC>"),
+            ("ipv4-private", "10.23.45.67", "<REDACTED_IP>"),
+            ("ipv4-public-context", "ip=203.0.113.42", "ip=<REDACTED_IP>"),
+            ("ipv4-public-standalone", "203.0.113.42", "<REDACTED_IP>"),
+            ("ipv4-inet", "inet 203.0.113.42/24", "inet <REDACTED_IP>/24"),
+            ("ipv4-punctuation", "remote 203.0.113.42.", "remote <REDACTED_IP>."),
+            ("ipv6-link-local", "fe80::1234:5678", "<REDACTED_IP>"),
+            ("ipv6-global", "2001:db8::1234", "<REDACTED_IP>"),
+            ("ipv6-ula", "fd12:3456::789a", "<REDACTED_IP>"),
+            ("ipv6-short", "2001:db8::", "<REDACTED_IP>"),
+            ("ipv6-mapped", "::ffff:203.0.113.42", "<REDACTED_IP>"),
+            ("ipv6-mapped-expanded", "0:0:0:0:0:ffff:203.0.113.42", "<REDACTED_IP>"),
+            ("ipv6-expanded", "2001:db8:aa:bb:cc:dd:ee:ff", "<REDACTED_IP>"),
+            ("preserve-version", "ver=12.6.50.45", "ver=12.6.50.45"),
+            ("preserve-private-shaped-version", "version=10.23.45.67", "version=10.23.45.67"),
+            ("preserve-hidl", "vendor.example@1.0::IFoo", "vendor.example@1.0::IFoo"),
+            ("preserve-apk-suffix", "vendor_@NfcRROverlayDefault.apk", "vendor_@NfcRROverlayDefault.apk"),
+            ("preserve-so-suffix", "libsample.so", "libsample.so"),
+            ("preserve-bool", "password=true token=false secret=null session_id=None", "password=true token=false secret=null session_id=None"),
+            ("preserve-unknown-ssid", "SSID=<unknown ssid>", "SSID=<unknown ssid>"),
+            ("preserve-time", "time=12:34:56", "time=12:34:56"),
+            ("stream-cap-boundary", " " * (65536 - len("password=")) + "password=sampleTail", "[TRUNCATED_OVERLONG_LINE]"),
+            ("after-cap", "after_cap=ok", "after_cap=ok"),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_bin = Path(tmp, "bin")
+            fake_bin.mkdir()
+            mock_id = fake_bin / "id"
+            # Labels occupy their own lines so the cap is measured against the actual input.
+            mock_id.write_text(
+                "#!/bin/sh\ncat <<'EOF'\n"
+                + "".join(f"PROBE {label}\n{raw}\n" for label, raw, _ in probes)
+                + "EOF\n", encoding="utf-8",
+            )
+            mock_id.chmod(stat.S_IRWXU)
+            self._run_collector([tmp], {"PATH": f"{fake_bin}:{os.environ.get('PATH', '')}"})
+            summary = self._assert_clean_zip(next(Path(tmp).glob("pipa-oneui95-logs-*.zip")))["00_summary.txt"]
+            lines = summary.splitlines()
+            failed = []
+            for label, _, expected in probes:
+                actual = lines[lines.index("PROBE " + label) + 1]
+                if actual != expected:
+                    failed.append(label)
+            print(f"Synthetic probes passed={len(probes) - len(failed)} failed={len(failed)}")
+            self.assertEqual(failed, [])
+
     def test_collect_non_root_skips_su_and_raw_probes(self):
         with tempfile.TemporaryDirectory() as tmp:
             fake_bin = os.path.join(tmp, "bin")
@@ -427,6 +513,57 @@ class HostJvmTest(unittest.TestCase):
             self.assertIn("===== $ ps -A", root_contents["09_ps_services.txt"])
             self.assertIn("===== $ service list", root_contents["09_ps_services.txt"])
 
+    def test_streaming_redaction_scrubs_secrets_and_keeps_benign_strings(self):
+        # Mock id returns real-world sensitive patterns observed on device plus benign strings that must stay intact.
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_bin = os.path.join(tmp, "bin")
+            os.mkdir(fake_bin)
+            mock_id = os.path.join(fake_bin, "id")
+            Path(mock_id).write_text(
+                "#!/bin/sh\n"
+                "cat <<'EOF'\n"
+                "Account {name=alice@gmail.com, type=com.google}\n"
+                "mailto=bob.smith@example.org\n"
+                "Authorization: Bearer tok_secret_12345678\n"
+                "jwt=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTYifQ.sig999\n"
+                "cookie=sid_secret_98765 session_id=abc123def456 password=MyPass99\n"
+                "password=None session_id=0 cookie=null\n"
+                "[ro.serialno]: [PIPA99887766] serialnumber=SER123456\n"
+                "SSID=\"HomeWiFi_5G\" unknown=SSID=<unknown ssid>\n"
+                "mac=aa:bb:cc:dd:ee:ff zero=00:00:00:00:00:00 bcast=ff:ff:ff:ff:ff:ff\n"
+                "lan=192.168.1.42 addr=8.8.8.8 loop=127.0.0.1 ver=12.6.50.45 v6=fe80::1a2b:3c4d:5e6f:7080\n"
+                "overlay=vendor_@NfcRROverlayDefault.apk hal=vendor@1.3-service.widevine\n"
+                + " " * (65536 - len("password=")) + "password=CAP_SECRET_TAIL\n"
+                + "after_overlong_line=true\n"
+                + "EOF\n",
+                encoding="utf-8",
+            )
+            os.chmod(mock_id, stat.S_IRWXU)
+            out_dir = os.path.join(tmp, "out")
+            os.mkdir(out_dir)
+
+            self._run_collector([out_dir], {"PATH": f"{fake_bin}:{os.environ.get('PATH', '')}"})
+            zips = list(Path(out_dir).glob("pipa-oneui95-logs-*.zip"))
+            self.assertEqual(len(zips), 1)
+            contents = self._assert_clean_zip(zips[0])
+            summary = contents["00_summary.txt"]
+
+            for secret in ("alice@gmail.com", "bob.smith@example.org", "tok_secret_12345678",
+                           "eyJhbGciOiJIUzI1NiJ9", "sid_secret_98765", "abc123def456", "MyPass99",
+                           "PIPA99887766", "SER123456", "HomeWiFi_5G", "aa:bb:cc:dd:ee:ff",
+                           "192.168.1.42", "8.8.8.8", "fe80::1a2b:3c4d:5e6f:7080", "CAP_SECRET_TAIL"):
+                with self.subTest(secret=secret):
+                    self.assertNotIn(secret, summary)
+
+            for kept in ("Account {name=<REDACTED>, type=com.google}", "Bearer <REDACTED>",
+                         "<REDACTED_JWT>", "<REDACTED_EMAIL>", "<REDACTED_MAC>", "<REDACTED_IP>",
+                         "password=None", "session_id=0", "cookie=null", "SSID=<unknown ssid>",
+                         "00:00:00:00:00:00", "ff:ff:ff:ff:ff:ff", "127.0.0.1", "12.6.50.45",
+                         "vendor_@NfcRROverlayDefault.apk", "vendor@1.3-service.widevine",
+                         "[TRUNCATED_OVERLONG_LINE]", "after_overlong_line=true"):
+                with self.subTest(kept=kept):
+                    self.assertIn(kept, summary)
+
 
 @unittest.skipUnless(find_apk(), "no built APK found")
 class ApkTest(unittest.TestCase):
@@ -452,8 +589,8 @@ class ApkTest(unittest.TestCase):
         spec.loader.exec_module(mod)
         info = mod.apk_info(self.apk)
         self.assertEqual(info["package"], "com.pipa.port95.logreporter")
-        self.assertEqual(info["versionCode"], 4)
-        self.assertEqual(info["versionName"], "2.1")
+        self.assertEqual(info["versionCode"], 5)
+        self.assertEqual(info["versionName"], "2.2")
         self.assertEqual(info["signing_scheme"], "v3")
         self.assertEqual(
             info["signer_sha256"],

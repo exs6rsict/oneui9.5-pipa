@@ -1,0 +1,22 @@
+port95: smb5-lib-pipa: night-charging clear only after night charging engaged
+
+nchg_func clears USER_VOTER on every read while battery_input_suspend is 1,
+even when night charging never set the pause. Gate the clear on
+pre_night_chg_flag so a pause set outside night charging (port95-battprotect)
+survives polling. Night-charging behavior is unchanged once it has engaged.
+
+Pinned input: drivers/power/supply/qcom/smb5-lib-pipa.c
+sha256 5c4ec66631a12db832c41efe7e62f2455fd43dc4315a7f0d7dc78d838f866890
+Audit: reports/port95/a24-nchg-samdex-audit.md section 4.1.
+
+--- a/drivers/power/supply/qcom/smb5-lib-pipa.c
++++ b/drivers/power/supply/qcom/smb5-lib-pipa.c
+@@ -3837,7 +3837,7 @@
+ 		}
+ 	}
+ 
+-	if (battery_input_suspend &&
++	if (pre_night_chg_flag && battery_input_suspend &&
+ 			(!chg->night_chg_flag || capacity <= 75)) {
+ 		pval.intval = 0;
+ 		smblib_set_prop_battery_input_suspend(chg, &pval);
