@@ -1,5 +1,32 @@
 # Changelog
 
+## v2 (.p95a25), in testing
+
+Boot 25 booted on hardware on 2026-12-23. Not published yet. Builds `.p95a23` and `.p95a24` are withdrawn because they boot-loop.
+
+### Fixed from v1
+
+- Built-in MultiCSC picks the region CSC from timezone or locale, with `XAA` as fallback, so Samsung Account login works outside Indonesia.
+- Quick Share (`AllShareAware`), Wi-Fi hotspot, and USB tethering, with a hotspot SELinux fix. Hotspot and USB tethering pass on the device.
+- Tablet identity `SM-X910` / `gts9uwifixx` in About tablet and Play Store.
+- Maximum Battery Saver no longer crashes `system_server` in `PDSHandler`.
+- Battery Protection writes a `pipa` charging backend, with kernel patch `patches/0004-smb5-lib-pipa-nchg-guard-pre-flag.patch` so night charging does not clear the pause.
+- USB DAC audio routing, a Gboard guard for missing cgroup v2 `memory.events.local`, and dual-boot storage sizes in Settings, Device Care, and My Files.
+- Link to Windows companion (`YourPhone_P1_5`) preloaded.
+- Samsung Messages with Call & Message Continuity, three-app split screen, SukiSU Nova manager preload, and preload installer permissions.
+- USB options and MTP open without a crash.
+
+### Changed
+
+- 64-bit-only userspace (`ro.zygote=zygote64`, empty `ro.product.cpu.abilist32`). Apps that ship only 32-bit native code are not supported.
+- The Xiaomi pen `xiaomi-touch` helper sends only touch mode 14 (double-tap wake) and no longer turns on game mode.
+- `OneUI95 Log Reporter` v2.2 redacts account names, emails, tokens, serial numbers, SSIDs, MAC addresses, and IP addresses before writing the zip.
+- New offline gate `scripts/abi_gate.py` resolves the libraries that each active zygote ABI preloads against the active APEX modules.
+
+### Known bugs
+
+See "Known bugs in v2 testing" in [README.md](README.md).
+
 ## v1 (.p95a21) - 2026-12-17
 
 ### System and UX

@@ -8,9 +8,22 @@ One UI 9.5 (Android 17, SDK 37.2) port for Xiaomi Pad 6 (`pipa`, SM8250 / SD870)
 - **Format:** Single Slot A `super.img` clean-flash archive (`boot.img`, `vendor_boot.img`, `dtbo.img`, `vbmeta.img`, `super.img`) flashed directly from bootloader mode.
 - **Changes:** See [CHANGELOG.md](CHANGELOG.md).
 
-## Known bugs and omitted features
+## v2 in testing (`.p95a25`)
 
-### Known bugs in v1 (`.p95a21`, planned fixes in upcoming v2)
+Boot 25 (`.p95a25`) booted on the owner's tablet after a clean flash on 2026-12-23: `zygote64` only, SELinux Enforcing, no tombstones, CSC `XID` picked by MultiCSC, and Slot A marked successful. The v2 changes are listed in [CHANGELOG.md](CHANGELOG.md).
+
+Builds `.p95a23` and `.p95a24` do not boot. Their Tethering module has no 32-bit library, so the 32-bit zygote aborts while it preloads `libandroid.so` and init restarts both zygotes in a loop. `.p95a25` runs a 64-bit-only userspace, and `scripts/abi_gate.py` now checks every build for this class of missing library.
+
+### Known bugs in v2 testing (`.p95a25`, fixes in progress)
+
+- **Magnetic cover sleep:** the hall sensor reports `SW_LID`, but `lid_behavior` stays unset, so closing the folio does not turn off the screen. The seed script was left out of the build.
+- **Eye comfort shield and Color filter:** the toggles change nothing. Samsung's `BLF2` color matrix never reaches SurfaceFlinger, and Color filter writes `/sys/class/mdnie/mdnie/color_lens`, which `pipa` does not have. Extra dim and Color inversion work.
+- **Smart View permission page:** the permission toggle opens an empty App info page because `com.samsung.android.audiomirroring` and the `com.samsung.android.appcast.state` provider are missing.
+- **Link to Windows:** pairing and sign-in work, but the connection times out. A test on a private network is still pending.
+- **32-bit-only apps:** apps without `arm64-v8a` code cannot be installed. Every preinstalled app has 64-bit code.
+- **Battery Protection:** the menu and the K1 kernel backend are active, but the 80 to 100% stop point has not been tested yet.
+
+### Known bugs in v1 (`.p95a21`, fixed in v2 unless listed above)
 
 - **Single-region CSC:** v1 defaults to `XID` / `ID`, which breaks Samsung Account login for non-Indonesian users (standalone MultiCSC module or built-in MultiCSC planned in v2).
 - **Missing or broken apps and features in v1:** Quick Share (`AllShareAware`), Hotspot and USB tethering (`com.google.android.tethering` backend), `SamsungMessages` for Call & Message Continuity (CMC), magnetic cover folio sleep (`lid_behavior`), 3-app split screen, SukiSU Nova preload, and clean-flash preload installer permissions.
@@ -22,7 +35,7 @@ One UI 9.5 (Android 17, SDK 37.2) port for Xiaomi Pad 6 (`pipa`, SM8250 / SD870)
 - **Dual-boot storage rounding:** Settings, Device Care, and My Files round `/data` + `/system` up to the next power of two, displaying unused partition gap as System on dual-boot layouts (dynamic 25% threshold patch planned in v2).
 - **Link to Windows companion missing:** `LinkToWindowsService` is present, but `com.microsoft.appmanager` (`YourPhone_P1_5`) is not preloaded in v1.
 
-### Omitted features and hardware limits
+## Omitted features and hardware limits
 
 - **Cellular calls and SMS:** `pipa` is Wi-Fi-only with no modem (`noril=yes`, `config_voice_capable=false`). Use Samsung Call & Message Continuity (CMC) with a linked Samsung phone instead.
 - **Screen resolution menu (hidden):** the `pipa` LCD exposes only one physical mode (`2880x1800`), so One UI's resolution switcher broke display density. Screen zoom and `280` dpi remain available.
