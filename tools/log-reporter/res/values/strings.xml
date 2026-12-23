@@ -20,8 +20,10 @@
     <string name="btn_share">Share ZIP</string>
     <string name="btn_save">Save As...</string>
 
+    <string name="review_warning">Review the ZIP before you share it. Automatic redaction can miss personal data.</string>
+
     <string name="root_toggle_title">Include root-only logs (su)</string>
-    <string name="root_toggle_subtitle">Prompts SukiSU for pstore, raw dmesg, and /data/adb listings. Off by default.</string>
+    <string name="root_toggle_subtitle">Prompts SukiSU for pstore, raw dmesg, input devices, and /data/adb listings. Off by default.</string>
 
     <string name="console_title">Diagnostic Output</string>
     <string name="console_dir">ZIP folder: %1$s</string>

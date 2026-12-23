@@ -3,10 +3,12 @@ package com.pipa.port95.logreporter;
 import android.Manifest;
 import android.app.Activity;
 import android.content.ClipData;
+import android.content.ContentResolver;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.view.View;
 import android.widget.Button;
 import android.widget.ProgressBar;
@@ -95,7 +97,7 @@ public final class MainActivity extends Activity implements View.OnClickListener
             runInBackground(new Job() {
                 @Override
                 public void run() throws Exception {
-                    new LogCollector(ZipProvider.dir(MainActivity.this), MainActivity.this).collect(tryRoot);
+                    new LogCollector(ZipProvider.dir(MainActivity.this), ownNames(), MainActivity.this).collect(tryRoot);
                     appendLine(getString(R.string.console_done_hint));
                 }
             });
@@ -114,6 +116,16 @@ public final class MainActivity extends Activity implements View.OnClickListener
             startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                 .setType(ZipProvider.MIME).putExtra(Intent.EXTRA_TITLE, zip.getName()), REQ_SAVE);
         }
+    }
+
+    /** Names the user gave this tablet. If one cannot be read, the exception stops the collection before it leaks. */
+    private String[] ownNames() {
+        ContentResolver cr = getContentResolver();
+        return new String[] {
+            Settings.Global.getString(cr, "device_name"),
+            Settings.System.getString(cr, "device_name"),
+            Settings.Secure.getString(cr, "bluetooth_name"),
+        };
     }
 
     @Override

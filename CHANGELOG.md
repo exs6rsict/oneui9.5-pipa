@@ -1,6 +1,35 @@
 # Changelog
 
-## v2 (.p95a25), in testing
+## v2 (.p95a27), booted on hardware
+
+Booted on 2026-12-23 after a dirty flash from `.p95a26`: Slot A marked successful, no tombstones, and no app crashes. The color overlay now shows in the package list, and the enforced app domains block access as expected. Pen input, the cover fix, and the `.p95a26` features have not been retested yet.
+
+### Added
+
+- **Xiaomi Smart Pen (`1915:4D81`):** a small service tells the touch controller when the pen connects or disconnects over Bluetooth, which turns pen input on or off. It waits for input device events, so it does not poll and does not read the kernel log. It sends the value that is proven for this pen (25, pen id 9) and ignores other pens.
+- **`OneUI95 Log Reporter` 2.3:** collects `dumpsys input`, the input device list (root), and the list of permissive SELinux domains (root). It replaces your tablet's name and the names of paired devices with `<DEVICE_NAME>`, and reminds you to review the ZIP before you share it.
+
+### Changed
+
+- **SELinux:** 13 app domains that were permissive are now enforced, among them `untrusted_app`, `priv_app`, `platform_app`, `system_app`, `gmscore_app`, and `isolated_app`. 172 system and vendor domains are still permissive, down from 185. The rules that Samsung apps need, for example for themes, camera filters, and accessibility settings, are added narrowly.
+
+### Fixed from `.p95a26`
+
+- **Cover on a sleeping screen:** closing the cover after the screen timed out no longer wakes the tablet.
+- **Color table overlay:** `com.port95.pipa.color.rro` is now on the preload allowlist, so the package manager lists it. The colors were already active and do not change.
+
+## v2 (.p95a26), booted on hardware
+
+Booted on 2026-12-23 after a dirty flash from `.p95a25`. All four fixes below work on the device.
+
+### Fixed from `.p95a25`
+
+- **Magnetic cover sleep:** the boot script now changes the factory value `lid_behavior=0` to `1` once. `SettingsProvider` writes that `0` on every clean flash, and the old script only filled in a missing value. A later manual `0` stays.
+- **Eye comfort shield:** a new static overlay (`com.port95.pipa.color.rro`) fills the `config_ColorMatrix_RGB_Values*` tables for 2300 K to 7000 K from the AOSP Night Light curve. The base framework ships only the 7000 K row, so Samsung's code found no color to apply.
+- **Color filter:** a one-byte operand change in `framework.jar` selects Samsung's software filter instead of the `mdnie` driver node that `pipa` does not have.
+- **Smart View permission page:** Nearby Service (`com.samsung.android.allshare.service.mediashare` 3.3.21.17) from the OneOS S26 Ultra build is preinstalled, so the permission switch has an app to open. Wi-Fi Display stays off.
+
+## v2 (.p95a25), booted on hardware
 
 Boot 25 booted on hardware on 2026-12-23. Not published yet. Builds `.p95a23` and `.p95a24` are withdrawn because they boot-loop.
 
@@ -39,7 +68,7 @@ See "Known bugs in v2 testing" in [README.md](README.md).
 
 - Kernel `4.19.246-N0-kernel+` with SukiSU Nova and kernel patches in `patches/` (`erofs_fill_symlink`, `bpf_get_netns_cookie`, C LZ4 EROFS decoder).
 - Kernel 4.19 compatibility fixes for Android 17 `zygote_next` (`fork()` and `CAP_LAST_CAP=39` bounds) so Chrome and modern apps launch cleanly.
-- SELinux Enforcing set from kernel cmdline (`audit_backlog_limit=8192`), updated `30.0.compat.cil`, and dedicated `port95_logreporter` domain.
+- SELinux in Enforcing mode, set by init, with updated `30.0.compat.cil` and a dedicated `port95_logreporter` domain. Correction from 2026-12-23: the policy marks 185 domains as permissive, so it blocks far less than "Enforcing" suggests.
 - Runtime `ro.adb.secure=1` keeps USB RSA authorization active (`ro.debuggable=1`, `ro.secure=0`, and SukiSU root active for debugging; Play Integrity fails BASIC/DEVICE/STRONG).
 
 ### Audio, features, and tools

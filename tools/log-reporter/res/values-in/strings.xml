@@ -20,8 +20,10 @@
     <string name="btn_share">Bagikan ZIP</string>
     <string name="btn_save">Simpan Sebagai...</string>
 
+    <string name="review_warning">Periksa isi ZIP sebelum dibagikan. Penyensoran otomatis bisa melewatkan data pribadi.</string>
+
     <string name="root_toggle_title">Sertakan log khusus root (su)</string>
-    <string name="root_toggle_subtitle">Meminta izin SukiSU untuk pstore, dmesg mentah, dan daftar /data/adb. Nonaktif secara default.</string>
+    <string name="root_toggle_subtitle">Meminta izin SukiSU untuk pstore, dmesg mentah, perangkat input, dan daftar /data/adb. Nonaktif secara default.</string>
 
     <string name="console_title">Output Diagnostik</string>
     <string name="console_dir">Folder ZIP: %1$s</string>

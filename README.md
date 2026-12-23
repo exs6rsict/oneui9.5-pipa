@@ -1,6 +1,6 @@
 # One UI 9.5 for Xiaomi Pad 6 (`pipa`)
 
-One UI 9.5 (Android 17, SDK 37.2) port for Xiaomi Pad 6 (`pipa`, SM8250 / SD870), Slot A, running kernel `4.19.246-N0-kernel+` with SukiSU Nova and SELinux Enforcing.
+One UI 9.5 (Android 17, SDK 37.2) port for Xiaomi Pad 6 (`pipa`, SM8250 / SD870), Slot A, running kernel `4.19.246-N0-kernel+` with SukiSU Nova. SELinux runs in Enforcing mode with a partly permissive policy (see [SELinux status](#selinux-status)).
 
 ## Current release
 
@@ -8,20 +8,33 @@ One UI 9.5 (Android 17, SDK 37.2) port for Xiaomi Pad 6 (`pipa`, SM8250 / SD870)
 - **Format:** Single Slot A `super.img` clean-flash archive (`boot.img`, `vendor_boot.img`, `dtbo.img`, `vbmeta.img`, `super.img`) flashed directly from bootloader mode.
 - **Changes:** See [CHANGELOG.md](CHANGELOG.md).
 
-## v2 in testing (`.p95a25`)
+## v2 in testing (`.p95a27`)
 
-Boot 25 (`.p95a25`) booted on a Xiaomi Pad 6 after a clean flash on 2026-12-23: `zygote64` only, SELinux Enforcing, no tombstones, CSC `XID` picked by MultiCSC, and Slot A marked successful. The v2 changes are listed in [CHANGELOG.md](CHANGELOG.md).
+`.p95a27` adds Xiaomi Smart Pen input, SELinux enforcement for Android and Samsung apps, a fix for a cover that woke a sleeping screen, and Log Reporter 2.3. It booted on a Xiaomi Pad 6 on 2026-12-23 after a dirty flash from `.p95a26`, with no tombstones. Pen input, the cover fix, and the earlier features still need a retest under the new SELinux rules.
+
+`.p95a26` booted on a Xiaomi Pad 6 on 2026-12-23 after a dirty flash from `.p95a25`. Its four fixes work on the device: magnetic cover sleep, Eye comfort shield, Color filter, and the Smart View permission page. A clean flash was last tested with `.p95a25`: `zygote64` only, no tombstones, CSC `XID` picked by MultiCSC, and Slot A marked successful. The v2 changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 Builds `.p95a23` and `.p95a24` do not boot. Their Tethering module has no 32-bit library, so the 32-bit zygote aborts while it preloads `libandroid.so` and init restarts both zygotes in a loop. `.p95a25` runs a 64-bit-only userspace, and every build now goes through an offline check for this class of missing library.
 
-### Known bugs in v2 testing (`.p95a25`, fixes in progress)
+### SELinux status
 
-- **Magnetic cover sleep:** the hall sensor reports `SW_LID`, but `lid_behavior` stays unset, so closing the folio does not turn off the screen. The seed script was left out of the build.
-- **Eye comfort shield and Color filter:** the toggles change nothing. Samsung's `BLF2` color matrix never reaches SurfaceFlinger, and Color filter writes `/sys/class/mdnie/mdnie/color_lens`, which `pipa` does not have. Extra dim and Color inversion work.
-- **Smart View permission page:** the permission toggle opens an empty App info page because `com.samsung.android.audiomirroring` and the `com.samsung.android.appcast.state` provider are missing.
+`getenforce` prints `Enforcing` in every release, but the policy marks many domains as permissive. Android logs a violation in a permissive domain and lets it through. Earlier versions of this README said "SELinux Enforcing" without that limit, which was wrong.
+
+| Build | Permissive domains | App domains |
+| --- | ---: | --- |
+| `.p95a21` (v1) to `.p95a26` | 185 | mostly permissive |
+| `.p95a27` | 172 | enforced, except three Qualcomm vendor app domains |
+
+In `.p95a27`, `init`, `zygote`, `system_server`, Bluetooth, radio, the network stack, the ADB shell, and most vendor services are still permissive. Later builds will enforce them in stages.
+
+### Known bugs in v2 testing
+
+- **Smart View mirroring:** Wi-Fi Display is off (`config_enableWifiDisplay=false`), so mirroring to a TV is unproven.
 - **Link to Windows:** pairing and sign-in work, but the connection times out. A test on a private network is still pending.
 - **32-bit-only apps:** apps without `arm64-v8a` code cannot be installed. Every preinstalled app has 64-bit code.
 - **Battery Protection:** the menu and the K1 kernel backend are active, but the 80 to 100% stop point has not been tested yet.
+- **Always On Display under a closed cover:** with AOD on, closing the cover while the tablet already sleeps leaves AOD showing.
+- **Bluetooth AVRCP version in Developer options (`.p95a27`):** SELinux blocks this setting, so Settings is expected to close when you pick a value. Not tested on a tablet.
 
 ### Known bugs in v1 (`.p95a21`, fixed in v2 unless listed above)
 
@@ -45,7 +58,8 @@ Builds `.p95a23` and `.p95a24` do not boot. Their Tethering module has no 32-bit
 - **Fast Charging toggle (`AFC`):** Samsung's toggle writes missing `afc_disable` and fails silently with `ENOENT`. Hardware QC/PD fast charging continues to work normally.
 - **Samsung DeX:** the Samsung DeX package is absent from this system base. Wired DP Alt Mode (AOSP display out), Smart View, Second Screen, and Widevine L1/L3 level require live hardware verification.
 - **Samsung `SDHMS`:** intentionally omitted because it is tuned for S26 thermal/power hardware and is not shipped in B0 or D2.
-- **Xiaomi Smart Pen Gen 2 and magnetic pogo-pin keyboard:** native B0 HALs (`ITouchFeature`, `keyboardnanoapp`) are kept without community forced-120 Hz or `dmesg -cw` modules; live pairing and input require device testing.
+- **Xiaomi Smart Pen:** `.p95a27` turns on pen input when the pen with Bluetooth ID `1915:4D81` connects. It needs a device test. Other Xiaomi pens connect but get no pen input, because their ID and touch mode value are unknown. Forced 120 Hz and button remapping are not included.
+- **Magnetic pogo-pin keyboard:** the native B0 HAL (`keyboardnanoapp`) is kept. Live input needs a device test.
 - **Play Integrity:** fails `BASIC`, `DEVICE`, and `STRONG` because the bootloader is unlocked and debug/root builds are active.
 
 ## Dual-boot warning
