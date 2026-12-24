@@ -53,7 +53,7 @@ In `.p95a27`, `init`, `zygote`, `system_server`, Bluetooth, radio, the network s
 - **Cellular calls and SMS:** `pipa` is Wi-Fi-only with no modem (`noril=yes`, `config_voice_capable=false`). Use Samsung Call & Message Continuity (CMC) with a linked Samsung phone instead.
 - **Screen resolution menu (hidden):** the `pipa` LCD exposes only one physical mode (`2880x1800`), so One UI's resolution switcher broke display density. Screen zoom and `280` dpi remain available.
 - **Adaptive color tone (hidden):** `pipa` has no Samsung CCT sensor.
-- **Quick Share offline AirDrop to iOS:** `MoseyApp` and `mosey_server` are present, but `pipa`'s B0 `qca_cld3_qca6390.ko` Wi-Fi driver lacks `ART_*` commands, Google OUI `0x001A11` vendor capability commands, and raw radiotap TX injection. Use Quick Share QR code or Samsung Cloud link sharing for iOS transfers.
+- **Quick Share AirDrop to iOS:** not working. `MoseyApp` and `mosey_server` are present, but the Wi-Fi driver cannot yet hear AWDL while it sends. Research status and device test results are in [AIRDROP.md](AIRDROP.md). Use Quick Share QR code or Samsung Cloud link sharing for iOS transfers.
 - **5-app split screen:** One UI 9.5 structurally limits split screen to 3 panes (`MAIN`, `SIDE`, `CELL`). Pop-up view already allows 5 active floating windows and 20 minimized pop-ups, separate from split panes.
 - **Fast Charging toggle (`AFC`):** Samsung's toggle writes missing `afc_disable` and fails silently with `ENOENT`. Hardware QC/PD fast charging continues to work normally.
 - **Samsung DeX:** the Samsung DeX package is absent from this system base. Wired DP Alt Mode (AOSP display out), Smart View, Second Screen, and Widevine L1/L3 level require live hardware verification.
@@ -70,12 +70,14 @@ Read this before flashing:
 2. `super.img` overwrites the dynamic `super` table (`0x220000000` bytes). It populates the five Slot A logical partitions (`odm_a`, `product_a`, `system_a`, `system_ext_a`, `vendor_a`) and sets all five dynamic Slot B partitions (`*_b` inside `super`) to `0` bytes. Any second Android ROM inside `super` Slot B will be wiped.
 3. If your tablet dual-boots Linux, Windows, or another OS in dedicated partitions, verify active slot `a` (`fastboot getvar current-slot`) and confirm your partition layout keeps standard `super` and `userdata` boundaries before flashing.
 4. Physical `*_b` partitions, `persist`, GPT, modem/bootloader firmware, and separate non-Android partitions are not written. Always back up first.
+5. Coming from One UI 8 or any other ROM, clean flash. A dirty flash is only supported between builds of this port. A tester who dirty flashed from One UI 8 saw leftover One UI 8 apps crash and lost saved Wi-Fi networks after each reboot. The Wi-Fi cause is not confirmed yet.
 
 ## Repository layout
 
 | Path | Content |
 | --- | --- |
 | [CHANGELOG.md](CHANGELOG.md) | Release changelog |
+| [AIRDROP.md](AIRDROP.md) | AirDrop research status and radio test results |
 | `patches/` | Kernel patches for `4.19.246-N0-kernel+` |
 | `tools/log-reporter/` | On-device `OneUI95 Log Reporter` diagnostic APK source |
 
