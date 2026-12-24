@@ -1,5 +1,9 @@
 # Changelog
 
+## Research update (2026-12-25)
+
+[AirDrop on `.p95a27`](AIRDROP.md): the tablet received AWDL frames in monitor mode and sent them through the normal Wi-Fi interface in separate tests. The L3c experiment combines both paths and passed offline checks. It is separate from the ROM. No file transfer has succeeded yet.
+
 ## v2 (.p95a27), booted on hardware
 
 Booted on 2026-12-23 after a dirty flash from `.p95a26`: Slot A marked successful, no tombstones, and no app crashes. The color overlay now shows in the package list, and the enforced app domains block access as expected. Pen input, the cover fix, and the `.p95a26` features have not been retested yet.

@@ -1,38 +1,36 @@
 # AirDrop research on `pipa`
 
-AirDrop between this port and an iPhone does not work yet. This page records what we have tested on a Xiaomi Pad 6 and what is still missing. No build of this port includes the test kernels or tools below.
+**2026-12-25: AirDrop is not available in the public ROM.** The Xiaomi Pad 6 received and sent Apple Wireless Direct Link (AWDL) frames in separate tests. We have not yet transferred a file between the tablet and an iPhone. The experimental kernels and tools stay out of the release packages.
 
-## What AirDrop needs
+## Why Quick Share still needs a driver change
 
-AirDrop runs over Apple Wireless Direct Link (AWDL), a Wi-Fi protocol of its own. The tablet has to hear AWDL frames from the iPhone, send AWDL frames back, and do both during the same session. A protocol stack then has to run AWDL scheduling and the AirDrop transfer on top.
-
-## The stack is already in the ROM
-
-`.p95a27` already ships Google's Mosey stack in `system_ext`: `MoseyApp`, `mosey_server`, `libmosey_daemon_ffi.so`, its init script, and its SELinux domain. Quick Share reports `isProtocolXAvailable: true`. `mosey_server` expects a virtual Wi-Fi interface named `wonder0`, and that interface does not exist on `pipa`. The missing parts are in the kernel and the radio path. The stack itself is present.
+`.p95a27` includes `MoseyApp` and `mosey_server` in `system_ext`. Quick Share reports `isProtocolXAvailable: true`, but that flag alone does not mean the devices can discover each other. Mosey expects a virtual Wi-Fi interface called `wonder0`. The standard K1 kernel does not provide it.
 
 ## Radio tests on QCA6390
 
-All tests ran on `.p95a27` in December 2026, with a test kernel built from the stock `4.19.246-N0-kernel+` sources. The kernel ships `qcacld-3.0` built in, so Wi-Fi driver changes need a new kernel. Module loading is off.
+We ran L3 and L3b on `.p95a27` with experimental kernels based on `4.19.246-N0-kernel+`. Both runs finished without a Wi-Fi firmware crash.
 
-| Test | Result |
+| On-device test | Result |
 | --- | --- |
-| Hear AWDL in monitor mode (`con_mode=4`) | Works. 554 AWDL frames in 60 s on 5745 MHz with AirDrop open on the iPhone, 0 with it closed |
-| Send from monitor mode | Fails. The firmware discards every frame |
-| Send AWDL action and data frames from the normal Wi-Fi interface, with a small driver patch | Works. The iPhone acknowledged 21 action and 19 data frames out of 100 on 5745 MHz, and Wi-Fi stayed connected |
-| Hear AWDL on the normal Wi-Fi interface, with listen windows on the iPhone's channel | Fails. 0 frames on 5745, 2437, and 5220 MHz |
-| Same, with a promiscuous receive patch | Fails. 0 AWDL frames reached userspace. Monitor mode heard the same iPhone in the same session |
+| L3: receive in monitor mode | The tablet heard 554 AWDL frames on 5745 MHz with AirDrop open on the iPhone and none with it closed. |
+| L3: send in monitor mode | The firmware discarded every test frame. |
+| L3: send through the normal Wi-Fi interface | On 5745 MHz, the iPhone acknowledged 21 of 100 action frames and 19 of 100 data frames. The tablet stayed connected to the router. |
+| L3 and L3b: receive through the normal Wi-Fi interface | No AWDL action frames reached the app on 5745, 2437 or 5220 MHz, even with the L3b receive patch. |
+| L3b: switch back to monitor mode | In 30 seconds per channel, the tablet heard 389 AWDL action frames on 5745 MHz and 104 on 2437 MHz. We did not confirm the sender in this run. |
 
-No test crashed the Wi-Fi firmware. An acknowledgement only proves that a frame reached the iPhone's radio. It does not prove that the iPhone's AWDL stack accepted it.
+A Wi-Fi acknowledgement means the receiving radio got a frame. It does not show that AirDrop accepted the contents.
 
-The upstream Linux driver for this chip (`ath11k`) does not support monitor mode on QCA6390, so desktop AWDL projects cannot run on this radio under Linux.
+## L3c offline results
 
-## Next step
+L3c tests a design from the Motorola Edge 30 project linked below. The test kernel adds a monitor interface (`mon0`) alongside the normal Wi-Fi interface (`wlan0`). A bridge connects both to Mosey through `wonder0`. We have not tested this combination on the Pad 6 radio yet.
 
-[mosey-edge30-dubai](https://github.com/vcnodev/mosey-edge30-dubai) reports two-way AirDrop with an iPhone on a Motorola Edge 30, which uses a Qualcomm WCN6750 chip and the same `qcacld-3.0` driver family. Its radio results match ours. It receives through a monitor interface running beside the normal Wi-Fi interface (`monitor_mode_concurrency`), sends through a patched normal interface, and adds a virtual `wonder0` device plus a userspace bridge for Mosey. Wi-Fi stays on but disconnected from any network while sharing.
+On 2026-12-25, all 174 session tests, 129 unit tests and both QEMU suites (33 and 9 checks) passed an independent rerun. These tests covered Wi-Fi recovery, log redaction, frame filtering and transfer reporting. A late failure after a completion message now counts as a failed transfer.
 
-The `pipa` driver has no `monitor_mode_concurrency`. We have a test kernel that backports it and adds `wonder0`, with every new path behind a switch that is off at boot. It has passed offline tests only. The first device test checks whether the QCA6390 firmware accepts a monitor interface next to the normal one. If the firmware refuses, AirDrop over the internal radio ends there, and the remaining option is a USB Wi-Fi adapter.
+## What still needs a device test
 
-If it does work, expect these limits: the iPhone must use the "Everyone for 10 minutes" setting, the tablet loses Wi-Fi internet during a transfer, and the feature needs root and the test kernel.
+The first test is whether `mon0` can keep receiving AWDL frames while `wlan0` sends them. If that works, we can check whether Mosey stays running and whether the tablet and iPhone show up in Quick Share or AirDrop. We count a transfer only when the photo arrives and opens on the receiving device. Each direction needs its own test.
+
+This experiment requires root and a test kernel. The tablet disconnects from the Wi-Fi network during testing. We also need to confirm that Wi-Fi reconnects and restores its scan and auto-join settings afterward.
 
 ## Credits
 
