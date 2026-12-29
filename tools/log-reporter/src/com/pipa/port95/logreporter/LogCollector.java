@@ -58,9 +58,10 @@ final class LogCollector {
             "wm density", "wm size", "settings get secure display_density_forced",
             "dumpsys display | grep -iE 'density|mBaseDisplayInfo' | head -20",
             "echo '[root required] su binary version probe skipped in non-root mode'"},
-        {"01_logcat_all.txt", "logcat -b all -g", "logcat -b all -d -v threadtime",
-            // Grow the ring buffers until reboot so the next collection retains boot-time lines.
-            "logcat -b all -G 16M", "logcat -b all -g"},
+        {"01_logcat_all.txt", "logcat -b all -g",
+            // -d gives up 5 s into the log-access prompt and exits 0; a blocking read waits for the answer.
+            "logcat -b main -m 1 -v brief >/dev/null",
+            "logcat -b all -d -v threadtime"},
         {"02_logcat_errors.txt", "logcat -b all -d -v threadtime '*:E'"},
         {"03_dmesg.txt",
             "echo '[root required] raw kernel ring buffer requires root; collecting logcat kernel buffer'",
@@ -117,9 +118,7 @@ final class LogCollector {
             // Density check: build prop vs. what WindowManager and the display actually use (213 vs 280).
             "wm density", "wm size", "settings get secure display_density_forced",
             "dumpsys display | grep -iE 'density|mBaseDisplayInfo' | head -20"},
-        {"01_logcat_all.txt", "logcat -b all -g", "logcat -b all -d -v threadtime",
-            // Grow the ring buffers until reboot so the next collection retains boot-time lines.
-            "logcat -b all -G 16M", "logcat -b all -g"},
+        {"01_logcat_all.txt", "logcat -b all -g", "logcat -b all -d -v threadtime"},
         {"02_logcat_errors.txt", "logcat -b all -d -v threadtime '*:E'"},
         {"03_dmesg.txt", "dmesg -T || dmesg", "logcat -b kernel -d -v threadtime"},
         {"04_pstore_last_kmsg.txt", "ls -la /sys/fs/pstore", dumpFiles("/sys/fs/pstore/*", ""),

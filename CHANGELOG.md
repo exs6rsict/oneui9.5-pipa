@@ -58,7 +58,7 @@ Boot 25 booted on hardware on 2026-12-23. Not published yet. Builds `.p95a23` an
 
 ### Known bugs
 
-See "Known bugs in v2 testing" in [README.md](README.md).
+See "Known bugs in v2 (`.p95a27`)" in [README.md](README.md).
 
 ## v1 (.p95a21) - 2026-12-17
 

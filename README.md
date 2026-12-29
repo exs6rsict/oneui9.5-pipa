@@ -8,7 +8,9 @@ One UI 9.5 (Android 17, SDK 37.2) port for Xiaomi Pad 6 (`pipa`, SM8250 / SD870)
 - **Format:** Single Slot A `super.img` clean-flash archive (`boot.img`, `vendor_boot.img`, `dtbo.img`, `vbmeta.img`, `super.img`) flashed directly from bootloader mode.
 - **Changes:** See [CHANGELOG.md](CHANGELOG.md).
 
-## v2 in testing (`.p95a27`)
+## v2 shared with testers (`.p95a27`)
+
+v2 (`.p95a27`) went out to testers. It is not a public release yet, so `v1` stays the current release.
 
 `.p95a27` adds Xiaomi Smart Pen input, SELinux enforcement for Android and Samsung apps, a fix for a cover that woke a sleeping screen, and Log Reporter 2.3. It booted on a Xiaomi Pad 6 on 2026-12-23 after a dirty flash from `.p95a26`, with no tombstones. Pen input, the cover fix, and the earlier features still need a retest under the new SELinux rules.
 
@@ -27,15 +29,24 @@ Builds `.p95a23` and `.p95a24` do not boot. Their Tethering module has no 32-bit
 
 In `.p95a27`, `init`, `zygote`, `system_server`, Bluetooth, radio, the network stack, the ADB shell, and most vendor services are still permissive. Later builds will enforce them in stages.
 
-### Known bugs in v2 testing
+### Known bugs in v2 (`.p95a27`)
 
-- **Log Reporter 2.3:** if the log access prompt stays open for more than five seconds, `01_logcat_all.txt` can lack the full log even when the error log has entries. Check the file before sharing the ZIP.
+- **Instagram Reels look blue or show colored lines:** the 2021 Adreno Vulkan driver renders the video surface with the wrong colors. With `setprop debug.hwui.renderer skiagl` (root, lost on reboot) and Instagram restarted, the colors are normal. The next build switches the UI renderer to OpenGL.
+- **Animations stutter:** the ART profiles shipped with the system base no longer match `framework.jar` and `services.jar`, so most framework code runs without ahead-of-time compiled code. Compiling the launcher with `speed` cut dropped frames from 12.6% to 7.3% in one hand test. The next build fixes the profile and compiles `system_server` with `speed`. This is not tested on a tablet yet.
+- **DeX and screen mirroring stay at 60 Hz:** Samsung's desktop mode holds a low refresh rate token on every display. The monitor in one test offered 1080p at 120 Hz. The next build removes the token.
+- **Quick Share to Samsung phones:** Samsung devices do not appear, because the Quick Share helper asks for a Samsung Wi-Fi vendor service that the Xiaomi vendor does not have. The next build uses the standard Android Wi-Fi Direct path instead.
+- **Call Sync:** calls do not reach the tablet, because the app that handles Call Sync calls is missing. The next build adds it.
+- **Log Reporter 2.3:** if the log access prompt stays open for more than five seconds, `01_logcat_all.txt` can lack the full log even when the error log has entries. Check the file before sharing the ZIP. Log Reporter 2.4 in the next build waits for the prompt.
 - **Smart View mirroring:** Wi-Fi Display is off (`config_enableWifiDisplay=false`), so mirroring to a TV is unproven.
 - **Link to Windows:** pairing and sign-in work, but the connection times out. A test on a private network is still pending.
 - **32-bit-only apps:** apps without `arm64-v8a` code cannot be installed. Every preinstalled app has 64-bit code.
 - **Battery Protection:** the menu and the K1 kernel backend are active, but the 80 to 100% stop point has not been tested yet.
 - **Always On Display under a closed cover:** with AOD on, closing the cover while the tablet already sleeps leaves AOD showing.
 - **Bluetooth AVRCP version in Developer options (`.p95a27`):** SELinux blocks this setting, so Settings is expected to close when you pick a value. Not tested on a tablet.
+- **Emergency calls over Call Sync (next build):** this tablet is not an emergency calling device. Use your phone. An emergency call from the tablet fails when:
+  1. Call Sync is off, the tablet has no Wi-Fi, or the phone is not connected.
+  2. Another call is in progress and the phone does not support emergency calls over Call Sync.
+  3. Another outgoing call is still ringing, or one call is active while another is on hold.
 
 ### Known bugs in v1 (`.p95a21`, fixed in v2 unless listed above)
 

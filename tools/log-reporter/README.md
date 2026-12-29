@@ -1,10 +1,10 @@
 # OneUI95 Log Reporter
 
-Diagnostic APK (`com.pipa.port95.logreporter`, version 2.3 / versionCode 6, minSdk 23 / targetSdk 29) that gathers diagnostic logs from the pipa One UI 9.5 port into one zip archive. Built directly with `aapt`, `javac`, `dalvik-exchange`, and `apksigner` with no Gradle and no AndroidX.
+Diagnostic APK (`com.pipa.port95.logreporter`, version 2.4 / versionCode 7, minSdk 23 / targetSdk 29) that gathers diagnostic logs from the pipa One UI 9.5 port into one zip archive. Built directly with `aapt`, `javac`, `dalvik-exchange`, and `apksigner` with no Gradle and no AndroidX.
 
 ## Privileged installation and Option A mode
 
-v2.3 keeps Option A (clean non-root default with optional root override), adds input device data, and hides more personal data (see [Privacy](#privacy)):
+v2.4 keeps Option A (clean non-root default with optional root override), waits for the log-access prompt before it dumps the log buffers, and no longer resizes them:
 
 - Install the APK at `/system/priv-app/OneUI95LogReporter/OneUI95LogReporter.apk`.
 - Install `privapp-permissions-port95-logreporter.xml` at `/system/etc/permissions/privapp-permissions-port95-logreporter.xml`.
@@ -42,15 +42,16 @@ Limits: the zip still lists installed apps and running processes. A name that ap
 ## Use on the tablet
 
 1. Open **OneUI95 Log Reporter** and tap **Collect All Logs (.zip)** (or **Kumpulkan Semua Log (.zip)** in Indonesian).
-2. The zip `pipa-oneui95-logs-YYYYMMDD-HHMMSS.zip` is written to `/sdcard/Android/data/com.pipa.port95.logreporter/files/`. When root is enabled and granted, it is also copied to `/sdcard/Download/`.
-3. **Share ZIP** sends the newest zip through a read-only `content://` URI. **Save As...** saves it through the system file picker without needing storage permissions.
+2. Without root, Android asks whether the app may read all device logs. Keep the app open and answer within 70 seconds. After a denial or a missed prompt, `01_logcat_all.txt` shows `Unexpected EOF!` with `exit=1` and the `logcat` output stays empty. Wait a minute, then collect again.
+3. The zip `pipa-oneui95-logs-YYYYMMDD-HHMMSS.zip` is written to `/sdcard/Android/data/com.pipa.port95.logreporter/files/`. When root is enabled and granted, it is also copied to `/sdcard/Download/`.
+4. **Share ZIP** sends the newest zip through a read-only `content://` URI. **Save As...** saves it through the system file picker without needing storage permissions.
 
 ## Zip contents
 
 | Entry | Non-root default | Optional root (`su`) |
 |---|---|---|
 | `00_summary.txt` | Mode, UTC/local time, `id`, `uname -a`, `getenforce`, named `getprop <key>` summary, `pm list packages -U`, density check (`wm density`/`wm size`, `display_density_forced`, `dumpsys display` density lines) | Adds `ksud --version` and `getprop` boot/traced queries |
-| `01_logcat_all.txt`, `02_logcat_errors.txt` | `logcat -b all -d -v threadtime` (all, and `*:E`); `01` prints buffer sizes and sets `logcat -b all -G 16M` | Same |
+| `01_logcat_all.txt`, `02_logcat_errors.txt` | `logcat -b all -d -v threadtime` (all, and `*:E`); `01` prints buffer sizes, then waits for the log-access prompt with `logcat -b main -m 1 -v brief >/dev/null` | Same, without the wait (root gets no prompt) |
 | `03_dmesg.txt` | `[root required]` note plus `logcat -b kernel -d -v threadtime` | `dmesg -T \|\| dmesg` plus `logcat -b kernel -d -v threadtime` |
 | `04_pstore_last_kmsg.txt` | `[root required]` note plus previous-boot `logcat -L -b all -d -v threadtime` | `/sys/fs/pstore/*`, `/proc/last_kmsg`, `logcat -L`, `/data/local/tmp/boot*.log` |
 | `05_avc_ksu_bpf_erofs.txt` | `[root required]` note plus `logcat` all and kernel AVC/KSU/EROFS/BPF filters | `dmesg` and `logcat` AVC/KSU/EROFS/BPF filters |
